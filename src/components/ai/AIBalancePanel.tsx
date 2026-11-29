@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, Wallet, TrendingDown, Plus, Check, Zap, Eye, Download, PauseCircle, CreditCard } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Wallet, TrendingDown, Plus, Check, Zap, Eye, Download, PauseCircle, CreditCard, Pencil } from 'lucide-react';
 import { Button, Card, Modal, Input } from '@components/ui';
 import { lastPaidUsd, spendOrder, useAIBalanceStore, type BalanceInvoice, type BalanceTx, type LotKind } from '@/store/useAIBalanceStore';
 import { usePaymentMethodsStore, cardLabel } from '@/store/usePaymentMethodsStore';
@@ -13,6 +13,8 @@ import { cn } from '@/utils/cn';
 import {
   BALANCE_SETTINGS,
   clientCurrency,
+  customBounds,
+  CUSTOM_PACK as CUSTOM,
   packById,
   packsFor,
   exactLocal,
@@ -23,69 +25,144 @@ import {
   tokensFor,
 } from '@/utils/aiBalance';
 
-/** The top-up packs (no free amount). The client's own pack is marked, even if it was disabled. */
+/**
+ * The top-up packs (up to 6) plus «مبلغ آخر»: choosing it opens a field for any amount between the
+ * admin's minimum and maximum. The client's own pack is marked, even if it was disabled.
+ */
 function AmountPicker({
   pack,
   onPack,
   currentPackId,
+  custom,
+  onCustom,
   compact = false,
 }: {
   compact?: boolean;
   pack: string | null;
   onPack: (id: string) => void;
   currentPackId: string | null;
+  custom: string;
+  onCustom: (v: string) => void;
 }): JSX.Element {
   const packs = packsFor(currentPackId);
+  const c = clientCurrency();
+  const { min, max } = customBounds(c);
+  const customOn = pack === CUSTOM;
+  const n = Number(custom);
+  const customErr = customOn && custom.trim() !== '' && (!Number.isFinite(n) || n < min || n > max);
   return (
-    <div className={cn('grid grid-cols-2 gap-3', !compact && 'sm:grid-cols-4')}>
-      {packs.map((p) => {
-        const selected = pack === p.id;
-        const mine = p.id === currentPackId;
-        const badge = mine ? 'باقتك الحالية' : p.id === BALANCE_SETTINGS.popularPackId ? 'الأكثر طلبًا' : null;
-        return (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onPack(p.id)}
-            className={cn(
-              'relative rounded-card border-2 px-3 pb-3 pt-4 text-center transition-all hover:-translate-y-0.5 hover:shadow-md',
-              selected ? 'border-primary bg-primary/5 shadow-md shadow-primary/10' : 'border-border-light dark:border-border-dark hover:border-primary/40 bg-white dark:bg-surface-dark',
-            )}
-          >
-            {badge && (
-              <span
-                className={cn(
-                  'absolute -top-2.5 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm',
-                  mine ? 'bg-success text-white' : 'bg-gradient-to-l from-primary to-primary-dark text-white',
-                )}
-                style={{ color: '#fff' }}
-              >
-                {badge}
+    <div className="space-y-3">
+      <div className={cn('grid grid-cols-2 gap-3', !compact && 'sm:grid-cols-3')}>
+        {packs.map((p) => {
+          const selected = pack === p.id;
+          const mine = p.id === currentPackId;
+          const badge = mine ? 'باقتك الحالية' : p.id === BALANCE_SETTINGS.popularPackId ? 'الأكثر طلبًا' : null;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onPack(p.id)}
+              className={cn(
+                'relative rounded-card border-2 px-3 pb-3 pt-4 text-center transition-all hover:-translate-y-0.5 hover:shadow-md',
+                selected ? 'border-primary bg-primary/5 shadow-md shadow-primary/10' : 'border-border-light dark:border-border-dark hover:border-primary/40 bg-white dark:bg-surface-dark',
+              )}
+            >
+              {badge && (
+                <span
+                  className={cn(
+                    'absolute -top-2.5 start-1/2 ltr:-translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm',
+                    mine ? 'bg-success text-white' : 'bg-gradient-to-l from-primary to-primary-dark text-white',
+                  )}
+                  style={{ color: '#fff' }}
+                >
+                  {badge}
+                </span>
+              )}
+              {selected && (
+                <span className="absolute top-2 end-2 h-5 w-5 rounded-full bg-primary text-white flex items-center justify-center" style={{ color: '#fff' }}>
+                  <Check className="h-3 w-3" />
+                </span>
+              )}
+              <span className={cn('mx-auto mb-1.5 h-8 w-8 rounded-lg flex items-center justify-center', selected ? 'bg-primary text-white' : 'bg-primary/10 text-primary')} style={selected ? { color: '#fff' } : undefined}>
+                <Zap className="h-4 w-4" />
               </span>
-            )}
-            {selected && (
-              <span className="absolute top-2 end-2 h-5 w-5 rounded-full bg-primary text-white flex items-center justify-center" style={{ color: '#fff' }}>
-                <Check className="h-3 w-3" />
-              </span>
-            )}
-            <span className={cn('mx-auto mb-1.5 h-8 w-8 rounded-lg flex items-center justify-center', selected ? 'bg-primary text-white' : 'bg-primary/10 text-primary')} style={selected ? { color: '#fff' } : undefined}>
-              <Zap className="h-4 w-4" />
+              <span className="block text-h3 font-extrabold tabular-nums">{moneyPrice(p.usd)}</span>
+              <span className="block text-small text-muted-light dark:text-muted-dark">≈ {tokenLabel(tokensFor(p.usd))} توكن</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* «مبلغ آخر»: a card like the packs; choosing it opens the amount field inside it. */}
+      <div
+        className={cn(
+          'rounded-card border-2 transition-colors',
+          customOn ? 'border-primary bg-primary/5' : 'border-dashed border-border-light dark:border-border-dark hover:border-primary/40 bg-white dark:bg-surface-dark',
+        )}
+      >
+        <button type="button" aria-pressed={customOn} onClick={() => onPack(CUSTOM)} className="w-full flex items-center gap-3 px-4 py-3 text-start">
+          <span className={cn('h-8 w-8 rounded-lg flex items-center justify-center flex-shrink-0', customOn ? 'bg-primary text-white' : 'bg-primary/10 text-primary')} style={customOn ? { color: '#fff' } : undefined}>
+            <Pencil className="h-4 w-4" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-body font-bold">مبلغ آخر</span>
+            <span className="block text-small text-muted-light dark:text-muted-dark">
+              اشحن أي مبلغ من {formatMoney(min, c.code)} إلى {formatMoney(max, c.code)}
             </span>
-            <span className="block text-h3 font-extrabold tabular-nums">{moneyPrice(p.usd)}</span>
-            <span className="block text-small text-muted-light dark:text-muted-dark">≈ {tokenLabel(tokensFor(p.usd))} توكن</span>
-          </button>
-        );
-      })}
+          </span>
+          {customOn && (
+            <span className="h-5 w-5 rounded-full bg-primary text-white flex items-center justify-center flex-shrink-0" style={{ color: '#fff' }}>
+              <Check className="h-3 w-3" />
+            </span>
+          )}
+        </button>
+        {customOn && (
+          <div className="px-4 pb-4">
+            <div className="relative">
+              <input
+                autoFocus
+                inputMode="decimal"
+                dir="ltr"
+                value={custom}
+                onChange={(e) => onCustom(e.target.value.replace(/[^\d.]/g, ''))}
+                placeholder={`${min} – ${max}`}
+                aria-label="المبلغ"
+                aria-invalid={customErr}
+                className={cn(
+                  'w-full h-11 rounded-input border bg-white dark:bg-surface-dark pl-3 pr-14 text-body tabular-nums focus:outline-none',
+                  customErr ? 'border-danger' : 'border-border-light dark:border-border-dark focus:border-primary',
+                )}
+              />
+              <span className="absolute top-1/2 -translate-y-1/2 right-3 text-small text-muted-light dark:text-muted-dark">{formatMoney(0, c.code).replace(/[\d,\s\u200f\u200e]/g, '').replace(/^\.+|\.+$/g, '')}</span>
+            </div>
+            <p className={cn('text-[12px] mt-1.5', customErr ? 'text-danger' : 'text-muted-light dark:text-muted-dark')}>
+              {customErr
+                ? `المبلغ لازم يكون بين ${formatMoney(min, c.code)} و ${formatMoney(max, c.code)}`
+                : n > 0
+                  ? `≈ ${tokenLabel(tokensFor(n / c.rate))} توكن`
+                  : `الحد الأدنى ${formatMoney(min, c.code)} · الحد الأقصى ${formatMoney(max, c.code)}`}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-/** Resolves the chosen pack to USD and what the client pays. */
-function resolveAmount(packId: string | null, currentPackId: string | null): { usd: number; paidLocal: number; packId: string } | string {
+/** Resolves the chosen pack — or «مبلغ آخر» — to USD and what the client pays. */
+function resolveAmount(packId: string | null, currentPackId: string | null, custom: string): { usd: number; paidLocal: number; packId: string } | string {
+  const c = clientCurrency();
+  if (packId === CUSTOM) {
+    const n = Number(custom);
+    const { min, max } = customBounds(c);
+    if (!custom.trim() || !Number.isFinite(n)) return 'اكتب المبلغ';
+    if (n < min || n > max) return `المبلغ لازم يكون بين ${formatMoney(min, c.code)} و ${formatMoney(max, c.code)}`;
+    return { usd: Math.round((n / c.rate) * 100) / 100, paidLocal: n, packId: CUSTOM };
+  }
   const p = packId ? packsFor(currentPackId).find((x) => x.id === packId) : undefined;
   if (!p) return 'اختر باقة';
-  return { usd: p.usd, paidLocal: priceLocal(p.usd, clientCurrency()), packId: p.id };
+  return { usd: p.usd, paidLocal: priceLocal(p.usd, c), packId: p.id };
 }
 
 /** Payment methods are managed in Settings › المالية — here we only show the default card and link there. */
@@ -222,9 +299,10 @@ export function BalancePackPicker(): JSX.Element {
   const defaultCard = usePaymentMethodsStore((st) => st.cards.find((c) => c.isDefault) ?? st.cards[0] ?? null);
   const currentPackId = useAIBalanceStore((s) => s.packId);
   const [pack, setPack] = useState<string | null>(null);
+  const [custom, setCustom] = useState('');
   const submit = (): void => {
     if (!defaultCard) return showToast('أضف وسيلة دفع من الإعدادات أولًا', 'error');
-    const r = resolveAmount(pack, currentPackId);
+    const r = resolveAmount(pack, currentPackId, custom);
     if (typeof r === 'string') return showToast(r, 'error');
     navigate('/ai-settings/checkout', { state: { usd: r.usd, paidLocal: r.paidLocal, packId: r.packId, cardId: defaultCard.id } });
   };
@@ -239,7 +317,7 @@ export function BalancePackPicker(): JSX.Element {
           <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تُضاف إلى رصيدك فور إتمام الدفع</p>
         </div>
       </div>
-      <AmountPicker compact pack={pack} onPack={setPack} currentPackId={currentPackId} />
+      <AmountPicker compact pack={pack} onPack={setPack} currentPackId={currentPackId} custom={custom} onCustom={setCustom} />
       <Button className="text-white w-full" onClick={submit} disabled={!pack}>الانتقال للدفع</Button>
     </div>
   );
@@ -253,6 +331,7 @@ export default function AIBalancePanel({ usage, description }: { usage?: ReactNo
 
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [pack, setPack] = useState<string | null>(null);
+  const [custom, setCustom] = useState('');
   const [invoice, setInvoice] = useState<BalanceInvoice | null>(null);
   const defaultCard = usePaymentMethodsStore((st) => st.cards.find((c) => c.isDefault) ?? st.cards[0] ?? null);
   const navigate = useNavigate();
@@ -279,13 +358,14 @@ export default function AIBalancePanel({ usage, description }: { usage?: ReactNo
 
   const openTopUp = (): void => {
     setPack(store.packId && packsFor(store.packId).some((p) => p.id === store.packId) ? store.packId : null);
+    setCustom('');
     setCardId(defaultCard?.id ?? '');
     setTopUpOpen(true);
   };
 
   const submitTopUp = (): void => {
     if (!defaultCard) return showToast('أضف وسيلة دفع من الإعدادات أولًا', 'error');
-    const r = resolveAmount(pack, store.packId);
+    const r = resolveAmount(pack, store.packId, custom);
     if (typeof r === 'string') return showToast(r, 'error');
     setTopUpOpen(false);
     navigate('/ai-settings/checkout', { state: { usd: r.usd, paidLocal: r.paidLocal, packId: r.packId, cardId: cardId || defaultCard.id } });
@@ -603,7 +683,7 @@ export default function AIBalancePanel({ usage, description }: { usage?: ReactNo
         }
       >
         <div className="space-y-4">
-          <AmountPicker pack={pack} onPack={setPack} currentPackId={store.packId} />
+          <AmountPicker pack={pack} onPack={setPack} currentPackId={store.packId} custom={custom} onCustom={setCustom} />
           <div>
             <p className="text-small font-medium text-muted-light dark:text-muted-dark mb-1.5">طريقة الدفع</p>
             <PaymentMethodPicker selectedId={cardId} onSelect={setCardId} />

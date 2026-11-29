@@ -5,7 +5,8 @@ import { formatMoney } from '@/utils/money';
 /**
  * A top-up pack set by the admin. The client subscribes to a pack by its id, so the id never
  * changes when the admin edits the amount. A disabled pack is hidden from new subscribers and keeps
- * working for the clients already on it. There is no free amount: top-ups are by pack only.
+ * working for the clients already on it. Besides the packs the client can top up any amount
+ * between the admin's minimum and maximum («مبلغ آخر»).
  */
 export interface TopupPack {
   id: string;
@@ -18,6 +19,9 @@ export const BALANCE_SETTINGS: {
   pricePerMillionUsd: number;
   /** Up to 6 packs; at least one stays active. */
   packs: TopupPack[];
+  /** «مبلغ آخر»: the free amount a client may enter, in USD (admin «المبلغ الحر»). */
+  customMinUsd: number;
+  customMaxUsd: number;
   /** The pack shown as «الأكثر طلبًا». */
   popularPackId: string;
   /** The assistant stops when the balance reaches this amount (admin setting «أقل رصيد مسموح»). */
@@ -31,7 +35,11 @@ export const BALANCE_SETTINGS: {
     { id: 'pack_10', usd: 10, active: true },
     { id: 'pack_25', usd: 25, active: true },
     { id: 'pack_50', usd: 50, active: true },
+    { id: 'pack_100', usd: 100, active: true },
+    { id: 'pack_200', usd: 200, active: true },
   ],
+  customMinUsd: 5,
+  customMaxUsd: 200,
   popularPackId: 'pack_10',
   minBalanceUsd: 0.5,
   modelName: 'Qhub AI',
@@ -97,3 +105,11 @@ export function tokenLabel(tokens: number): string {
   }
   return `${Math.round(tokens / 1000).toLocaleString('en-US')} ألف`;
 }
+
+/** The «مبلغ آخر» bounds in the client's currency, as shown and as checked. */
+export function customBounds(c: ClientCurrency = clientCurrency()): { min: number; max: number } {
+  return { min: priceLocal(BALANCE_SETTINGS.customMinUsd, c), max: priceLocal(BALANCE_SETTINGS.customMaxUsd, c) };
+}
+
+/** The picker/checkout id of «مبلغ آخر» (a free amount, not a pack). */
+export const CUSTOM_PACK = 'custom';

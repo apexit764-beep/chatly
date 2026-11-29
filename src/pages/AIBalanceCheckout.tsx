@@ -4,14 +4,14 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Loader2, Lock, Plus
 import { Card, Input } from '@components/ui';
 import { useAIBalanceStore, type BalanceInvoice } from '@/store/useAIBalanceStore';
 import { cardLabel, usePaymentMethodsStore } from '@/store/usePaymentMethodsStore';
-import { clientCurrency, moneyPrice, packsFor, tokenLabel, tokensFor } from '@/utils/aiBalance';
+import { BALANCE_SETTINGS, CUSTOM_PACK as CUSTOM, clientCurrency, moneyPrice, packsFor, tokenLabel, tokensFor } from '@/utils/aiBalance';
 import { formatMoney } from '@/utils/money';
 import { cn } from '@/utils/cn';
 
 export interface BalanceCheckoutState {
   usd: number;
   paidLocal: number;
-  /** The pack being bought — top-ups are by pack only. */
+  /** The pack being bought, or «custom» for «مبلغ آخر». */
   packId: string;
   cardId?: string;
 }
@@ -39,8 +39,10 @@ export default function AIBalanceCheckout(): JSX.Element {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   // Only an available pack can be bought (an active one, or the client's own even if disabled).
+  // «مبلغ آخر» must sit within the admin's bounds.
   const pack = order ? packsFor(currentPackId).find((p) => p.id === order.packId) : undefined;
-  if (!order || !pack || pack.usd !== order.usd) return <Navigate to={BACK} replace />;
+  const customOk = !!order && order.packId === CUSTOM && order.usd >= BALANCE_SETTINGS.customMinUsd - 0.01 && order.usd <= BALANCE_SETTINGS.customMaxUsd + 0.01;
+  if (!order || (!customOk && (!pack || pack.usd !== order.usd))) return <Navigate to={BACK} replace />;
 
   const usingNew = selectedId === 'new';
   const newInvalid = usingNew && (card.number.replace(/\s/g, '').length < 13 || !card.name.trim() || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvv.length < 3);
@@ -56,7 +58,7 @@ export default function AIBalanceCheckout(): JSX.Element {
         return;
       }
       const label = usingNew ? `بطاقة جديدة •••• ${digits.slice(-4)}` : saved ? cardLabel(saved) : undefined;
-      setInvoice(topUp(order.usd, order.paidLocal, label, order.packId));
+      setInvoice(topUp(order.usd, order.paidLocal, label, order.packId === CUSTOM ? undefined : order.packId));
       setStep('success');
     }, 1800);
   };
