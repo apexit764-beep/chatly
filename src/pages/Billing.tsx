@@ -20,11 +20,14 @@ import {
   MessageSquare,
   Radio,
   XCircle,
+  Coins,
 } from 'lucide-react';
 import { Card, Modal, Textarea, useConfirm, InfoTip } from '@components/ui';
 import { DateRangePicker } from '@components/ui/DateRangePicker';
 import { useAdminStore } from '@/store/useAdminStore';
 import { useDataStore } from '@/store/useDataStore';
+import { useReferralStore } from '@/store/useReferralStore';
+import { pointsLabel, redeemPoints } from '@/utils/referral';
 import { DowngradeDialog } from '@components/billing/DowngradeDialog';
 import { downgradeOverflow, lostFeatures } from '@/utils/planDowngrade';
 import { useUIStore } from '@/store/useUIStore';
@@ -78,6 +81,11 @@ export default function Billing(): JSX.Element {
   const countries = useAdminStore((s) => s.countries);
   const cancelSubscription = useAdminStore((s) => s.cancelSubscription);
   const renewSubscription = useAdminStore((s) => s.renewSubscription);
+  const recordPayment = useAdminStore((s) => s.recordPayment);
+  const pointsBalance = useReferralStore((s) => s.balance());
+  const payNow = useReferralStore((s) => s.payNow);
+  const [renewOpen, setRenewOpen] = useState(false);
+  const [renewPayBy, setRenewPayBy] = useState<'card' | 'points'>('card');
   const cancelPlanChange = useAdminStore((s) => s.cancelPlanChange);
   const agents = useDataStore((s) => s.agents);
   const channels = useDataStore((s) => s.channels);
@@ -171,17 +179,27 @@ export default function Billing(): JSX.Element {
     }
   };
 
-  const handleRenew = async (): Promise<void> => {
+  // Renewing starts a new period now, so — like an upgrade — it asks how to pay:
+  // the card on file, or referral points when the balance covers the plan.
+  const renewCost = sub ? redeemPoints(sub.planId, sub.billingCycle) : null;
+  const renewPointsEnough = renewCost !== null && pointsBalance >= renewCost;
+  const openRenew = (): void => {
+    setRenewPayBy('card');
+    setRenewOpen(true);
+  };
+  const handleRenew = (): void => {
     if (!sub) return;
-    const ok = await confirm({
-      title: 'هل تريد تجديد الاشتراك؟',
-      message: `ستبدأ فترة جديدة من باقة ${plan?.nameAr ?? ''} فوراً، وتنتهي الفترة الحالية بكل حدودها في الحال.`,
-      variant: 'info',
-      confirmText: 'تأكيد',
-      cancelText: 'إلغاء',
-    });
-    if (!ok) return;
+    if (renewPayBy === 'points') {
+      if (renewCost === null) return;
+      const err = payNow(sub.planId, plan?.nameAr ?? '', sub.billingCycle, 'renew');
+      if (err) return showToast(err, 'error');
+      renewSubscription(sub.id);
+      recordPayment(CURRENT_CLIENT_ID, sub.planId, 0, sub.currency, '', renewCost);
+      setRenewOpen(false);
+      return showToast(`تم تجديد الاشتراك بـ ${pointsLabel(renewCost)}`, 'success');
+    }
     renewSubscription(sub.id);
+    setRenewOpen(false);
     showToast('تم تجديد الاشتراك', 'success');
   };
 
@@ -272,7 +290,7 @@ export default function Billing(): JSX.Element {
             {/* Renewing is a billing change, so it follows إدارة الفوترة. */}
             {has('billing.manage') && (
               <button
-                onClick={() => void handleRenew()}
+                onClick={openRenew}
                 className="flex-1 h-10 px-3 rounded-full bg-success hover:bg-success/90 text-white text-small font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="h-4 w-4 flex-shrink-0" /> تجديد
@@ -362,6 +380,114 @@ export default function Billing(): JSX.Element {
           lostFeatures={lostFeatures(activePlans, plan, scheduledPlan)}
           initialKeep={{ agentIds: sub.scheduledChange.keepAgentIds, channelIds: sub.scheduledChange.keepChannelIds }}
         />
+      )}
+
+      {/* Renewing: same confirmation as an upgrade — what renews, what it costs, and how to pay. */}
+      {sub && (
+        <Modal
+          open={renewOpen}
+          onClose={() => setRenewOpen(false)}
+          title="تأكيد تجديد الاشتراك"
+          size="md"
+          footer={
+            <>
+              <button
+                onClick={() => setRenewOpen(false)}
+                className="h-11 px-6 rounded-full border border-border-light dark:border-border-dark text-small font-medium hover:bg-bg-light dark:hover:bg-bg-dark transition-colors"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={handleRenew}
+                disabled={renewPayBy === 'points' && !renewPointsEnough}
+                className="h-11 px-6 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {renewPayBy === 'points' ? 'جدّد بالنقاط' : 'تأكيد التجديد'}
+              </button>
+            </>
+          }
+        >
+          <div className="flex items-start gap-3 mb-5">
+            <div className="h-10 w-10 shrink-0 rounded-full bg-success/15 text-success flex items-center justify-center">
+              <RotateCcw className="h-5 w-5" />
+            </div>
+            <p className="text-body text-muted-light dark:text-muted-dark leading-relaxed">
+              ستبدأ فترة جديدة من باقة <strong className="text-current">{plan?.nameAr}</strong> فوراً، وتنتهي الفترة الحالية بكل حدودها في الحال.
+            </p>
+          </div>
+          <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark text-small">
+            <div className="flex justify-between p-4">
+              <span className="text-muted-light dark:text-muted-dark">الباقة</span>
+              <span className="font-semibold">
+                {plan?.nameAr} — {sub.billingCycle === 'yearly' ? 'سنوي' : 'شهري'}
+              </span>
+            </div>
+            <div className="flex justify-between p-4">
+              <span className="text-muted-light dark:text-muted-dark">الفترة الجديدة</span>
+              <span className="font-semibold">
+                {formatDate(new Date().toISOString())} — {formatDate(renewEnd(sub.billingCycle))}
+              </span>
+            </div>
+            <div className="flex justify-between p-4">
+              <span className="text-muted-light dark:text-muted-dark">المبلغ المستحق</span>
+              {renewPayBy === 'points' && renewCost !== null ? (
+                <span className="font-bold text-primary">
+                  {pointsLabel(renewCost)}
+                  <span className="font-normal text-muted-light dark:text-muted-dark"> بدل {formatMoney(sub.amount, sub.currency)}</span>
+                </span>
+              ) : (
+                <span className="font-bold text-primary">
+                  {formatMoney(sub.amount, sub.currency)}
+                  <span className="font-normal text-muted-light dark:text-muted-dark"> / {sub.billingCycle === 'yearly' ? 'سنة' : 'شهر'}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-small font-semibold">طريقة الدفع</p>
+              <p className="text-small text-muted-light dark:text-muted-dark inline-flex items-center gap-1.5">
+                <Coins className="h-4 w-4 text-success" />
+                رصيد نقاطك: <b className="text-current tabular-nums">{pointsLabel(pointsBalance)}</b>
+              </p>
+            </div>
+            <div role="radiogroup" aria-label="طريقة الدفع" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {([
+                ['card', 'الدفع بالبطاقة', formatMoney(sub.amount, sub.currency), true],
+                [
+                  'points',
+                  'الدفع بالنقاط',
+                  renewCost === null
+                    ? 'الباقة دي مش متاحة بالنقاط'
+                    : renewPointsEnough
+                      ? `${pointsLabel(renewCost)} · رصيدك بعدها ${pointsLabel(pointsBalance - renewCost)}`
+                      : `${pointsLabel(renewCost)} · ناقصك ${pointsLabel(renewCost - pointsBalance)}`,
+                  renewPointsEnough,
+                ],
+              ] as ['card' | 'points', string, string, boolean][]).map(([key, label, hint, enabled]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={renewPayBy === key}
+                  disabled={!enabled}
+                  onClick={() => setRenewPayBy(key)}
+                  className={cn(
+                    'text-start rounded-card border p-3 transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
+                    renewPayBy === key ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-border-light dark:border-border-dark hover:border-primary/50',
+                  )}
+                >
+                  <span className="flex items-center gap-2 text-small font-semibold">
+                    {key === 'card' ? <CreditCard className="h-4 w-4 text-primary" /> : <Coins className="h-4 w-4 text-success" />}
+                    {label}
+                  </span>
+                  <span className={cn('block text-[12px] mt-1', !enabled && key === 'points' ? 'text-warning' : 'text-muted-light dark:text-muted-dark')}>{hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Modal>
       )}
 
       {/* Subscription details modal */}
@@ -675,6 +801,14 @@ export default function Billing(): JSX.Element {
       </Modal>
     </div>
   );
+}
+
+/** End of a period that starts today — what renewing now would give. */
+function renewEnd(cycle: 'monthly' | 'yearly'): string {
+  const end = new Date();
+  if (cycle === 'yearly') end.setFullYear(end.getFullYear() + 1);
+  else end.setMonth(end.getMonth() + 1);
+  return end.toISOString();
 }
 
 function LimitItem({ icon, value }: { icon: React.ReactNode; value: string }): JSX.Element {
