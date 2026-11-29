@@ -40,9 +40,53 @@ function NameCell({ r }: { r: Referral }): JSX.Element {
   );
 }
 
+/** رصيد النقاط كبار واحد: المكتسبة هي الطول الكامل، مقسومة إلى مستهلكة ومتبقية. */
+function PointsBar({ earned, spent, balance }: { earned: number; spent: number; balance: number }): JSX.Element {
+  const pct = (n: number): number => (earned > 0 ? (n / earned) * 100 : 0);
+  const fmt = (n: number): string => n.toLocaleString('en-US');
+  const items: [string, number, string][] = [
+    ['المكتسبة', earned, 'bg-white/35'],
+    ['المستهلكة', spent, 'bg-amber-300'],
+    ['المتبقية', balance, 'bg-white'],
+  ];
+  return (
+    <div className="w-full sm:w-[22rem] bg-white/10 backdrop-blur px-4 py-3.5 rounded-xl ring-1 ring-white/15">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] opacity-75 font-medium inline-flex items-center gap-1.5">
+          <Coins className="h-3.5 w-3.5" /> رصيد النقاط
+        </p>
+        <p className="leading-none">
+          <span className="text-h2 font-extrabold tabular-nums">{fmt(balance)}</span>
+          <span className="text-[11px] opacity-75"> / {fmt(earned)}</span>
+        </p>
+      </div>
+      <div
+        className="mt-3 h-3 w-full rounded-full bg-white/20 overflow-hidden flex"
+        role="img"
+        aria-label={`المكتسبة ${fmt(earned)}، المستهلكة ${fmt(spent)}، المتبقية ${fmt(balance)}`}
+      >
+        <span className="h-full bg-white transition-all" style={{ width: `${pct(balance)}%` }} />
+        <span className="h-full bg-amber-300 transition-all" style={{ width: `${pct(spent)}%` }} />
+      </div>
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
+        {items.map(([label, n, dot]) => (
+          <div key={label} className="leading-tight">
+            <p className="text-[11px] opacity-80 inline-flex items-center gap-1.5">
+              <span className={cn('h-2 w-2 rounded-full', dot)} /> {label}
+            </p>
+            <p className="text-small font-bold tabular-nums mt-0.5">{fmt(n)}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Referral(): JSX.Element {
   const { code, referrals, ledger, scheduled, redeem } = useReferralStore();
   const balance = useReferralStore((s) => s.balance());
+  const earned = ledger.reduce((a, e) => a + Math.max(0, e.points), 0);
+  const spent = ledger.reduce((a, e) => a + Math.max(0, -e.points), 0);
   const plans = useAdminStore((s) => s.plans);
   const sub = useAdminStore((s) => s.subscriptions.find((x) => x.clientId === CURRENT_CLIENT_ID));
   const showToast = useUIStore((s) => s.showToast);
@@ -93,15 +137,7 @@ export default function Referral(): JSX.Element {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur px-4 py-3 rounded-xl ring-1 ring-white/15">
-          <div className="h-10 w-10 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
-            <Coins className="h-5 w-5" />
-          </div>
-          <div className="leading-tight">
-            <p className="text-[11px] opacity-75 font-medium">رصيد النقاط</p>
-            <p className="text-h2 font-extrabold tabular-nums" dir="ltr">{balance.toLocaleString('en-US')}</p>
-          </div>
-        </div>
+        <PointsBar earned={earned} spent={spent} balance={balance} />
       </div>
       {on && (
         <div className="relative mt-5 flex items-center gap-2 flex-wrap rounded-xl bg-white/10 ring-1 ring-white/20 p-2 ps-4">
@@ -184,11 +220,10 @@ export default function Referral(): JSX.Element {
         </>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <StatCard label="عدد المسجّلين" value={referrals.length} icon={<Users className="h-5 w-5" />} iconBg="bg-violet-500/15" iconColor="text-violet-600" />
             <StatCard label="عدد المشتركين" value={subscribers.length} icon={<UserCheck className="h-5 w-5" />} iconBg="bg-primary/15" iconColor="text-primary" />
             <StatCard label="عدد غير المشتركين" value={registered.length} icon={<UserX className="h-5 w-5" />} iconBg="bg-warning/15" iconColor="text-warning" />
-            <StatCard label="رصيد النقاط" value={balance.toLocaleString('en-US')} icon={<Coins className="h-5 w-5" />} iconBg="bg-success/15" iconColor="text-success" />
           </div>
 
           {on && howCard}
