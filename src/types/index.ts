@@ -81,7 +81,11 @@ export type PermissionKey =
   // External data integrations
   | 'integrations.view'
   | 'integrations.manage'
-  | 'integrations.search';
+  | 'integrations.search'
+  // Qhub Numbers — buy numbers, call and text
+  | 'numbers.view'
+  | 'numbers.manage'
+  | 'numbers.use';
 
 export interface Role {
   id: string;

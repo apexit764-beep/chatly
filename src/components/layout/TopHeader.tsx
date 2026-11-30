@@ -44,6 +44,7 @@ const PAGE_LABELS: Record<string, string> = {
   '/referral': 'ادعُ واكسب',
   '/developers': 'المطورين',
   '/integrations': 'مصادر البيانات',
+  '/numbers': 'الأرقام والاتصالات',
   '/chat-templates': 'قوالب المحادثة',
   '/assistant': 'مساعدك الذكي',
   '/subscribe': 'الاشتراك',

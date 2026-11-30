@@ -23,6 +23,7 @@ const titleMap: Record<string, string> = {
   '/saved-replies': 'الردود السريعة',
   '/team': 'فريق العمل',
   '/integrations': 'مصادر البيانات',
+  '/numbers': 'الأرقام والاتصالات',
   '/widget': 'Live Chat Widget',
   '/reports': 'التقارير',
   '/settings': 'الإعدادات',
