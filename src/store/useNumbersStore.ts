@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import type { CountryCode } from 'libphonenumber-js';
+import examples from 'libphonenumber-js/examples.mobile.json';
 
 /**
  * «الأرقام والاتصالات» — Qhub Numbers.
@@ -65,7 +68,8 @@ export interface NumberCountry {
   inboundPerMinUsd: number;
 }
 
-export const NUMBER_COUNTRIES: NumberCountry[] = [
+/** Countries the admin configured one by one (offers, documents, inbound price). */
+const CONFIGURED: NumberCountry[] = [
   {
     code: 'US', nameAr: 'الولايات المتحدة', flag: '🇺🇸', dial: '+1', docs: [], inboundPerMinUsd: 0.013,
     offers: [
@@ -97,6 +101,33 @@ export const NUMBER_COUNTRIES: NumberCountry[] = [
 ];
 
 /**
+ * Every other country gets the admin's default offer — the same «one setting for all, override per
+ * country» model as the call prices. A configured country with no offers is one the admin turned off.
+ */
+export const DEFAULT_COUNTRY_OFFER: Pick<NumberCountry, 'offers' | 'docs' | 'inboundPerMinUsd'> = {
+  offers: [{ type: 'local', monthlyUsd: 3, caps: ['voice', 'sms'] }],
+  docs: ['address', 'id'],
+  inboundPerMinUsd: 0.02,
+};
+
+const arName = (() => {
+  try {
+    const dn = new Intl.DisplayNames(['ar'], { type: 'region' });
+    return (code: string): string => dn.of(code) ?? code;
+  } catch {
+    return (code: string): string => code;
+  }
+})();
+
+/** All countries, A→Z in Arabic: the configured ones as set, the rest on the default offer. */
+export const NUMBER_COUNTRIES: NumberCountry[] = getCountries()
+  .map((code): NumberCountry => {
+    const own = CONFIGURED.find((c) => c.code === code);
+    return own ?? { code, nameAr: arName(code), flag: '', dial: `+${getCountryCallingCode(code)}`, ...DEFAULT_COUNTRY_OFFER };
+  })
+  .sort((a, b) => a.nameAr.localeCompare(b.nameAr, 'ar'));
+
+/**
  * Outgoing prices (admin-set): one unified price for every destination, plus optional per-country
  * prices that override it for that country.
  */
@@ -117,11 +148,13 @@ export const NUMBERS_TOPUP = { packs: [5, 10, 25, 50], minUsd: 5, maxUsd: 500 };
 
 export const countryOf = (code: string): NumberCountry | undefined => NUMBER_COUNTRIES.find((c) => c.code === code);
 
-/** The destination country of an E.164 number, by its dial code (longest match). */
-export function destOf(e164: string): { code: string; nameAr: string; flag: string } | null {
+/** The destination country of an E.164 number. */
+export function destOf(e164: string): { code: string; nameAr: string } | null {
   const n = e164.replace(/[^\d+]/g, '');
-  const hit = [...NUMBER_COUNTRIES].sort((a, b) => b.dial.length - a.dial.length).find((c) => n.startsWith(c.dial));
-  return hit ? { code: hit.code, nameAr: hit.nameAr, flag: hit.flag } : null;
+  // The number plan knows which country a shared code belongs to (+1 → US / CA / …).
+  const iso = parsePhoneNumberFromString(n)?.country;
+  const hit = (iso && countryOf(iso)) || [...NUMBER_COUNTRIES].sort((a, b) => b.dial.length - a.dial.length).find((c) => n.startsWith(c.dial));
+  return hit ? { code: hit.code, nameAr: hit.nameAr } : null;
 }
 
 export function rateTo(e164: string): { callUsd: number; smsUsd: number; known: boolean } {
@@ -396,9 +429,12 @@ export function searchAvailable(country: string, type: NumberType, contains: str
     AE: { local: '9714', mobile: '97150', tollfree: '971800' },
     EG: { local: '20225', mobile: '2010', tollfree: '20800' },
   };
-  const base = prefix[country]?.[type] ?? c.dial.replace('+', '');
+  // Other countries: shaped like a real number there (the number plan's example, its tail varied).
+  const example = getExampleNumber(country as CountryCode, examples)?.nationalNumber;
+  const cc = c.dial.replace('+', '');
+  const base = prefix[country]?.[type] ?? (example ? cc + example.slice(0, Math.ceil(example.length / 2)) : cc);
   const out: string[] = [];
-  const total = c.dial === '+1' ? 11 : base.length + 6;
+  const total = c.dial === '+1' ? 11 : example && !prefix[country] ? cc.length + example.length : base.length + 6;
   for (let i = 0; out.length < 8 && i < 400; i++) {
     const tail = String((i * 7919 + 1013) % 10 ** (total - base.length)).padStart(total - base.length, '0');
     const num = base + tail;

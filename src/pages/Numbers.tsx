@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import US from 'country-flag-icons/react/3x2/US';
-import GB from 'country-flag-icons/react/3x2/GB';
-import DE from 'country-flag-icons/react/3x2/DE';
-import AE from 'country-flag-icons/react/3x2/AE';
-import EG from 'country-flag-icons/react/3x2/EG';
-import SA from 'country-flag-icons/react/3x2/SA';
-import OM from 'country-flag-icons/react/3x2/OM';
+import * as FLAG_SVG from 'country-flag-icons/string/3x2';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Check,
+  ChevronDown,
   FileUp,
   Globe2,
   MessageSquare,
@@ -71,11 +66,11 @@ const Ltr = ({ children }: { children: string }): JSX.Element => <bdi dir="ltr" 
 const when = (iso: string): string => `${formatDate(iso)} · ${formatTime(iso)}`;
 const dur = (s?: number): string => (s === undefined ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
-const FLAGS: Record<string, typeof US> = { US, GB, DE, AE, EG, SA, OM };
+const FLAGS = FLAG_SVG as unknown as Record<string, string | undefined>;
 /** Flag images (emoji flags don't render on Windows). Unknown country → a globe. */
 function Flag({ code, className }: { code?: string; className?: string }): JSX.Element {
-  const F = code ? FLAGS[code] : undefined;
-  return F ? <F className={cn('h-4 w-6 rounded-[2px] shadow-sm flex-shrink-0', className)} /> : <Globe2 className={cn('h-4 w-4 text-muted-light dark:text-muted-dark flex-shrink-0', className)} />;
+  const svg = code ? FLAGS[code] : undefined;
+  return svg ? <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt="" className={cn('h-4 w-6 rounded-[2px] shadow-sm flex-shrink-0 object-cover', className)} /> : <Globe2 className={cn('h-4 w-4 text-muted-light dark:text-muted-dark flex-shrink-0', className)} />;
 }
 
 /**
@@ -178,7 +173,7 @@ export default function Numbers(): JSX.Element {
         <MiniStat label="استهلاك هذا الشهر" value={moneyExact(usage)} hint="المكالمات والرسائل" />
       </div>
 
-      <Card className="overflow-hidden">
+      <Card>
         <div className="px-5 pt-5 pb-3">
           <div role="tablist" aria-label="أقسام الأرقام" className="inline-flex flex-wrap p-1 rounded-full bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark">
             {tabs.map(([key, label, n]) => (
@@ -403,6 +398,86 @@ function IncomingCall({ n, answerer, onClose }: { n: OwnedNumber; answerer: stri
 }
 
 /* ── شراء رقم ───────────────────────────────────────────────────────── */
+/** Searchable country list with flags (a native select can't show flag images). */
+function CountryPicker({ value, onChange }: { value: string; onChange: (code: string) => void }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const cur = countryOf(value);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent): void => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const term = q.trim().replace(/^\+/, '');
+  const list = term
+    ? NUMBER_COUNTRIES.filter((c) => c.nameAr.includes(term) || c.code.toLowerCase() === term.toLowerCase() || c.dial.slice(1).startsWith(term))
+    : NUMBER_COUNTRIES;
+  return (
+    <div ref={box} className="relative flex flex-col gap-1.5">
+      <span className="text-small font-medium text-muted-light dark:text-muted-dark">الدولة</span>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="w-full h-10 px-3 rounded-input border border-border-light dark:border-border-dark bg-surface-light dark:bg-bg-dark text-body flex items-center gap-2.5 text-start focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+      >
+        <Flag code={cur?.code} />
+        <span className="flex-1 truncate">{cur?.nameAr ?? 'اختر الدولة'}</span>
+        <bdi dir="ltr" className="text-small text-muted-light dark:text-muted-dark tabular-nums">{cur?.dial}</bdi>
+        <ChevronDown className="h-4 w-4 text-muted-light dark:text-muted-dark" />
+      </button>
+      {open && (
+        <div className="absolute z-30 top-full mt-1 w-full rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark shadow-xl overflow-hidden">
+          <div className="p-2 border-b border-border-light dark:border-border-dark">
+            <div className="relative">
+              <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light dark:text-muted-dark" />
+              <input
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="ابحث باسم الدولة أو رمزها (مثال: 971)"
+                className="w-full h-10 ps-9 pe-3 rounded-input bg-bg-light dark:bg-bg-dark text-body focus:outline-none"
+              />
+            </div>
+          </div>
+          <ul role="listbox" className="max-h-72 overflow-y-auto py-1">
+            {list.length === 0 && <li className="px-3 py-4 text-small text-center text-muted-light dark:text-muted-dark">لا توجد دولة بهذا الاسم</li>}
+            {list.map((c) => {
+              const off = c.offers.length === 0;
+              return (
+                <li key={c.code}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={c.code === value}
+                    disabled={off}
+                    onClick={() => { onChange(c.code); setOpen(false); setQ(''); }}
+                    className={cn(
+                      'w-full px-3 py-2 flex items-center gap-2.5 text-start text-body',
+                      off ? 'opacity-50 cursor-not-allowed' : 'hover:bg-primary/5',
+                      c.code === value && 'bg-primary/10 text-primary font-semibold',
+                    )}
+                  >
+                    <Flag code={c.code} />
+                    <span className="flex-1 truncate">{c.nameAr}{off ? ' — غير متاح حاليًا' : ''}</span>
+                    <bdi dir="ltr" className="text-small text-muted-light dark:text-muted-dark tabular-nums">{c.dial}</bdi>
+                    {c.code === value && <Check className="h-4 w-4" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolean) => void }): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const docs = useNumbersStore((s) => s.docs);
@@ -450,13 +525,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <Select label="الدولة" value={country} onChange={(e) => setCountry(e.target.value)}>
-          {NUMBER_COUNTRIES.map((x) => (
-            <option key={x.code} value={x.code} disabled={x.offers.length === 0}>
-              {x.nameAr}{x.offers.length === 0 ? ' — غير متاح حاليًا' : ''}
-            </option>
-          ))}
-        </Select>
+        <CountryPicker value={country} onChange={setCountry} />
         <Select label="نوع الرقم" value={type} onChange={(e) => { setType(e.target.value as NumberType); setResults(null); }}>
           {ALL_TYPES.map((tp) => {
             const on = c.offers.some((o) => o.type === tp);
