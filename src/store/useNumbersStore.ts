@@ -202,7 +202,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v2';
+const STORAGE_KEY = 'qhub_numbers_v3';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -218,7 +218,7 @@ export function smsParts(text: string): number {
 function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'logs' | 'tx' | 'docs'> {
   const numbers: OwnedNumber[] = [
     { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, boughtAt: iso(-40), renewsAt: iso(20) },
-    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'department', id: 'd1' }, autoRenew: true, boughtAt: iso(-12), renewsAt: iso(18) },
+    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'agent', id: 'a2' }, autoRenew: true, boughtAt: iso(-12), renewsAt: iso(18) },
   ];
   const logs: CommLog[] = [
     { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.052, status: 'completed' },

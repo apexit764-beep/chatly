@@ -59,6 +59,8 @@ import { cn } from '@/utils/cn';
 
 type Tab = 'mine' | 'buy' | 'logs' | 'tx';
 
+const ALL_TYPES: NumberType[] = ['local', 'mobile', 'tollfree'];
+
 /** Small prices (a minute, an SMS) need more precision than the balance shows. */
 function rateMoney(usd: number): string {
   const c = clientCurrency();
@@ -110,7 +112,7 @@ export default function Numbers(): JSX.Element {
   const canUse = has('numbers.use');
   const [tab, setTab] = useState<Tab>('mine');
   const [topUpOpen, setTopUpOpen] = useState(false);
-  const [dial, setDial] = useState<{ open: boolean; from?: string }>({ open: false });
+  const [dial, setDial] = useState<{ open: boolean; from?: string; to?: string; mode?: 'call' | 'sms' }>({ open: false });
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const [docsFor, setDocsFor] = useState<string | null>(null);
 
@@ -201,18 +203,18 @@ export default function Numbers(): JSX.Element {
               canUse={canUse}
               onSettings={setSettingsId}
               onDocs={setDocsFor}
-              onCall={(id) => setDial({ open: true, from: id })}
+              onCall={(id, mode) => setDial({ open: true, from: id, mode })}
               onBuy={() => setTab('buy')}
             />
           )}
           {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} />}
-          {tab === 'logs' && <Logs />}
+          {tab === 'logs' && <Logs canUse={canUse} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
           {tab === 'tx' && <TxList />}
         </div>
       </Card>
 
       <TopUpModal open={topUpOpen} onClose={() => setTopUpOpen(false)} />
-      {dial.open && <Dialer from={dial.from} onClose={() => setDial({ open: false })} onTopUp={() => setTopUpOpen(true)} />}
+      {dial.open && <Dialer from={dial.from} initialTo={dial.to} initialMode={dial.mode} onClose={() => setDial({ open: false })} onTopUp={() => setTopUpOpen(true)} />}
       <NumberSettings id={settingsId} onClose={() => setSettingsId(null)} />
       <DocsModal country={docsFor} onClose={() => setDocsFor(null)} />
     </div>
@@ -242,11 +244,10 @@ function MyNumbers({
   canUse: boolean;
   onSettings: (id: string) => void;
   onDocs: (country: string) => void;
-  onCall: (id: string) => void;
+  onCall: (id: string, mode: 'call' | 'sms') => void;
   onBuy: () => void;
 }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
-  const departments = useDataStore((s) => s.departments);
   const agents = useDataStore((s) => s.agents);
   if (numbers.length === 0) {
     return (
@@ -260,11 +261,7 @@ function MyNumbers({
   const routeLabel = (n: OwnedNumber): string =>
     n.forwardTo
       ? `تحويل إلى ${n.forwardTo}`
-      : n.route.kind === 'department'
-        ? `قسم ${departments.find((d) => d.id === n.route.id)?.name ?? '—'} — أول موظف متاح فيه`
-        : n.route.kind === 'agent'
-          ? agents.find((a) => a.id === n.route.id)?.name ?? '—'
-          : 'أول موظف متاح في الفريق';
+      : (n.route.kind === 'agent' && agents.find((a) => a.id === n.route.id)?.name) || 'لم يُحدَّد موظف';
   const pay = usePay();
   const activatePaid = useNumbersStore((s) => s.activatePaid);
   const [incoming, setIncoming] = useState<OwnedNumber | null>(null);
@@ -301,7 +298,14 @@ function MyNumbers({
               </div>
               <div className="col-span-2">
                 <dt className="text-muted-light dark:text-muted-dark">يرد على المكالمات والرسائل</dt>
-                <dd className="font-medium">{routeLabel(n)}</dd>
+                <dd className="font-medium flex items-center justify-between gap-2 flex-wrap">
+                  {routeLabel(n)}
+                  {n.status === 'active' && (
+                    <button type="button" onClick={() => setIncoming(n)} className="text-[12px] font-semibold text-primary inline-flex items-center gap-1 hover:underline" title="تجربة: مكالمة تصل على هذا الرقم">
+                      <PhoneIncoming className="h-3.5 w-3.5" /> جرّب مكالمة واردة
+                    </button>
+                  )}
+                </dd>
               </div>
             </dl>
             <div className="flex items-center gap-2 flex-wrap pt-1">
@@ -319,23 +323,37 @@ function MyNumbers({
                 </Button>
               )}
               {n.status === 'suspended' && <span className="text-[12px] text-danger">اشحن الرصيد ويتفعّل الرقم تلقائيًا.</span>}
-              {n.status === 'active' && canUse && (
-                <Button size="sm" variant="secondary" onClick={() => onCall(n.id)}><PhoneCall className="h-4 w-4" /> اتصال أو رسالة</Button>
-              )}
-              {n.status === 'active' && (
-                <Button size="sm" variant="ghost" onClick={() => setIncoming(n)} title="تجربة: مكالمة تصل على هذا الرقم">
-                  <PhoneIncoming className="h-4 w-4" /> جرّب مكالمة واردة
-                </Button>
-              )}
-              {canManage && (
-                <Button size="sm" variant="ghost" onClick={() => onSettings(n.id)}><Settings2 className="h-4 w-4" /> الإعدادات</Button>
-              )}
+              <div className="ms-auto flex items-center gap-1.5">
+                {n.status === 'active' && canUse && (
+                  <IconAction label="اتصال" onClick={() => onCall(n.id, 'call')}><Phone className="h-4 w-4" /></IconAction>
+                )}
+                {n.status === 'active' && canUse && n.caps.includes('sms') && (
+                  <IconAction label="رسالة SMS" onClick={() => onCall(n.id, 'sms')}><MessageSquare className="h-4 w-4" /></IconAction>
+                )}
+                {canManage && (
+                  <IconAction label="تعديل إعدادات الرقم" onClick={() => onSettings(n.id)}><Pencil className="h-4 w-4" /></IconAction>
+                )}
+              </div>
             </div>
           </div>
         );
       })}
       {incoming && <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />}
     </div>
+  );
+}
+
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }): JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className="h-9 w-9 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -392,7 +410,6 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
   const [country, setCountry] = useState('US');
   const c = countryOf(country)!;
   const [type, setType] = useState<NumberType>(c.offers[0]?.type ?? 'local');
-  const [contains, setContains] = useState('');
   const [results, setResults] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const offer = c.offers.find((o) => o.type === type);
@@ -406,12 +423,8 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
 
   const pay = usePay();
   const agents = useDataStore((s) => s.agents);
-  const departments = useDataStore((s) => s.departments);
-  const [route, setRoute] = useState(agents[0] ? `agent:${agents[0].id}` : 'auto');
-  const routeOf = (): OwnedNumber['route'] => {
-    const [kind, id] = route.split(':');
-    return { kind: kind as OwnedNumber['route']['kind'], id };
-  };
+  const [agentId, setAgentId] = useState(agents[0]?.id ?? '');
+  const routeOf = (): OwnedNumber['route'] => ({ kind: 'agent', id: agentId });
   const doBuy = (): void => {
     if (!confirm || !offer) return;
     const e164 = confirm;
@@ -436,7 +449,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <Select label="الدولة" value={country} onChange={(e) => setCountry(e.target.value)}>
           {NUMBER_COUNTRIES.map((x) => (
             <option key={x.code} value={x.code} disabled={x.offers.length === 0}>
@@ -445,11 +458,15 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
           ))}
         </Select>
         <Select label="نوع الرقم" value={type} onChange={(e) => { setType(e.target.value as NumberType); setResults(null); }}>
-          {c.offers.map((o) => (
-            <option key={o.type} value={o.type}>{TYPE_LABEL[o.type]}</option>
-          ))}
+          {ALL_TYPES.map((tp) => {
+            const on = c.offers.some((o) => o.type === tp);
+            return (
+              <option key={tp} value={tp} disabled={!on}>
+                {TYPE_LABEL[tp]}{on ? '' : ` — غير متاح في ${c.nameAr}`}
+              </option>
+            );
+          })}
         </Select>
-        <Input label="يحتوي على (اختياري)" value={contains} dir="ltr" inputMode="numeric" placeholder="مثال: 555" onChange={(e) => setContains(e.target.value)} />
       </div>
 
       <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-1">{TYPE_HINT[type]}</p>
@@ -476,7 +493,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
         </div>
       )}
 
-      <Button className="text-white" onClick={() => setResults(searchAvailable(country, type, contains))} disabled={!offer}>
+      <Button className="text-white" onClick={() => setResults(searchAvailable(country, type, ''))} disabled={!offer}>
         <Search className="h-4 w-4" /> ابحث عن أرقام
       </Button>
 
@@ -525,15 +542,10 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 ? 'لن يُخصم شيء الآن — بعد اعتماد المستندات تدفع الشهر الأول ويتفعّل الرقم.'
                 : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من رصيد الاتصالات.'}
             </p>
-            <Select label="مين يرد على المكالمات والرسائل الواردة؟" value={route} onChange={(e) => setRoute(e.target.value)}>
-              <optgroup label="موظف">
-                {agents.map((a) => <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>)}
-              </optgroup>
-              <optgroup label="قسم — أول موظف متاح فيه">
-                {departments.map((d) => <option key={d.id} value={`department:${d.id}`}>{d.name}</option>)}
-              </optgroup>
-              <option value="auto">أول موظف متاح في الفريق</option>
+            <Select label="الموظف المسؤول عن الرقم" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
+            <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.</p>
           </div>
         )}
       </Modal>
@@ -613,18 +625,17 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const n = useNumbersStore((s) => s.numbers.find((x) => x.id === id));
   const update = useNumbersStore((s) => s.update);
   const release = useNumbersStore((s) => s.release);
-  const departments = useDataStore((s) => s.departments);
   const agents = useDataStore((s) => s.agents);
   const showToast = useUIStore((s) => s.showToast);
   const { confirm } = useConfirm();
   const [label, setLabel] = useState('');
-  const [route, setRoute] = useState('auto');
+  const [agentId, setAgentId] = useState('');
   const [forward, setForward] = useState('');
   const [autoRenew, setAutoRenew] = useState(true);
   useEffect(() => {
     if (!n) return;
     setLabel(n.label);
-    setRoute(n.route.kind === 'auto' ? 'auto' : `${n.route.kind}:${n.route.id}`);
+    setAgentId(n.route.kind === 'agent' && n.route.id ? n.route.id : agents[0]?.id ?? '');
     setForward(n.forwardTo ?? '');
     setAutoRenew(n.autoRenew);
   }, [n?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -632,8 +643,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const save = (): void => {
     if (!n) return;
     if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast('رقم التحويل لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx', 'error');
-    const [kind, rid] = route.split(':');
-    update(n.id, { label: label.trim() || n.label, route: { kind: kind as OwnedNumber['route']['kind'], id: rid }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew });
+    update(n.id, { label: label.trim() || n.label, route: { kind: 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew });
     showToast('تم حفظ إعدادات الرقم', 'success');
     onClose();
   };
@@ -657,14 +667,8 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
         <div className="p-5 space-y-4">
           <p className="text-h3 font-bold"><Ltr>{n.e164}</Ltr></p>
           <Input label="اسم الرقم" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <Select label="مين يرد على المكالمات والرسائل الواردة؟" value={route} onChange={(e) => setRoute(e.target.value)}>
-            <optgroup label="موظف">
-              {agents.map((a) => <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>)}
-            </optgroup>
-            <optgroup label="قسم — أول موظف متاح فيه">
-              {departments.map((d) => <option key={d.id} value={`department:${d.id}`}>{d.name}</option>)}
-            </optgroup>
-            <option value="auto">أول موظف متاح في الفريق</option>
+          <Select label="الموظف المسؤول عن الرقم" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+            {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
           <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="لو حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة." />
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3">
@@ -685,15 +689,32 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
 }
 
 /* ── اتصال أو رسالة ─────────────────────────────────────────────────── */
-function Dialer({ from, onClose, onTopUp }: { from?: string; onClose: () => void; onTopUp: () => void }): JSX.Element {
+function Dialer({
+  from,
+  initialTo,
+  initialMode,
+  onClose,
+  onTopUp,
+}: {
+  from?: string;
+  initialTo?: string;
+  initialMode?: 'call' | 'sms';
+  onClose: () => void;
+  onTopUp: () => void;
+}): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers.filter((n) => n.status === 'active'));
   const balance = useNumbersStore((s) => s.balance);
   const logCall = useNumbersStore((s) => s.logCall);
   const sendSms = useNumbersStore((s) => s.sendSms);
   const showToast = useUIStore((s) => s.showToast);
-  const [fromId, setFromId] = useState(from ?? numbers[0]?.id ?? '');
-  const [mode, setMode] = useState<'call' | 'sms'>('call');
-  const [to, setTo] = useState('');
+  const [mode, setMode] = useState<'call' | 'sms'>(initialMode ?? 'call');
+  // The number to use: the one asked for if it's active (and can text, for SMS), else the first that fits.
+  const [fromId, setFromId] = useState(() => {
+    const fits = (n: OwnedNumber): boolean => (initialMode === 'sms' ? n.caps.includes('sms') : true);
+    const asked = numbers.find((n) => n.id === from);
+    return (asked && fits(asked) ? asked : numbers.find(fits) ?? numbers[0])?.id ?? '';
+  });
+  const [to, setTo] = useState(initialTo ?? '');
   const [text, setText] = useState('');
   const [secs, setSecs] = useState<number | null>(null);
   const timer = useRef<number>();
@@ -913,7 +934,7 @@ const LOG_KIND = {
   sms_in: { label: 'SMS واردة', Icon: MessageSquare, tone: 'text-success' },
 } as const;
 
-function Logs(): JSX.Element {
+function Logs({ canUse, onRedial }: { canUse: boolean; onRedial: (from: string, to: string, mode: 'call' | 'sms') => void }): JSX.Element {
   const logs = useNumbersStore((s) => s.logs);
   const numbers = useNumbersStore((s) => s.numbers);
   const [kind, setKind] = useState<'all' | 'call' | 'sms'>('all');
@@ -932,7 +953,7 @@ function Logs(): JSX.Element {
           <table className="w-full text-small">
             <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
               <tr>
-                {['النوع', 'من / إلى', 'رقمك', 'المدة', 'التكلفة', 'الوقت'].map((h) => <th key={h} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
+                {['النوع', 'من / إلى', 'رقمك', 'المدة', 'التكلفة', 'الوقت', ...(canUse ? [''] : [])].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -951,6 +972,15 @@ function Logs(): JSX.Element {
                     <td className="px-3 py-2.5 tabular-nums">{dur(l.durationSec)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{l.costUsd ? rateMoney(l.costUsd) : '—'}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(l.at)}</td>
+                    {canUse && (
+                      <td className="px-3 py-1.5 whitespace-nowrap">
+                        {l.kind.startsWith('sms') ? (
+                          <IconAction label="الرد برسالة" onClick={() => onRedial(l.numberId, l.peer, 'sms')}><MessageSquare className="h-4 w-4" /></IconAction>
+                        ) : (
+                          <IconAction label="إعادة الاتصال" onClick={() => onRedial(l.numberId, l.peer, 'call')}><Phone className="h-4 w-4" /></IconAction>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
