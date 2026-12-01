@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import US from 'country-flag-icons/react/3x2/US';
+import GB from 'country-flag-icons/react/3x2/GB';
+import DE from 'country-flag-icons/react/3x2/DE';
+import AE from 'country-flag-icons/react/3x2/AE';
+import EG from 'country-flag-icons/react/3x2/EG';
+import SA from 'country-flag-icons/react/3x2/SA';
+import OM from 'country-flag-icons/react/3x2/OM';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,6 +17,7 @@ import {
   Pencil,
   Phone,
   PhoneCall,
+  PhoneIncoming,
   PhoneMissed,
   PhoneOff,
   Plus,
@@ -24,7 +33,9 @@ import {
   NUMBERS_TOPUP,
   NUMBER_COUNTRIES,
   STATUS_LABEL,
+  TYPE_HINT,
   TYPE_LABEL,
+  cardChargeOk,
   countryOf,
   destOf,
   rateTo,
@@ -37,6 +48,7 @@ import {
   type OwnedNumber,
 } from '@/store/useNumbersStore';
 import { useDataStore } from '@/store/useDataStore';
+import type { NumbersOrder } from '@/pages/NumbersCheckout';
 import { useUIStore } from '@/store/useUIStore';
 import { usePaymentMethodsStore, cardLabel } from '@/store/usePaymentMethodsStore';
 import { usePermission } from '@/hooks/usePermission';
@@ -57,10 +69,36 @@ const Ltr = ({ children }: { children: string }): JSX.Element => <bdi dir="ltr" 
 const when = (iso: string): string => `${formatDate(iso)} · ${formatTime(iso)}`;
 const dur = (s?: number): string => (s === undefined ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
+const FLAGS: Record<string, typeof US> = { US, GB, DE, AE, EG, SA, OM };
+/** Flag images (emoji flags don't render on Windows). Unknown country → a globe. */
+function Flag({ code, className }: { code?: string; className?: string }): JSX.Element {
+  const F = code ? FLAGS[code] : undefined;
+  return F ? <F className={cn('h-4 w-6 rounded-[2px] shadow-sm flex-shrink-0', className)} /> : <Globe2 className={cn('h-4 w-4 text-muted-light dark:text-muted-dark flex-shrink-0', className)} />;
+}
+
+/**
+ * Same flow as paying for a plan: the saved default card is charged straight away; with no card, or one
+ * that's declined, the client goes to the Paymob checkout.
+ */
+function usePay(): (order: NumbersOrder, onPaid: () => void, done: string) => void {
+  const navigate = useNavigate();
+  const showToast = useUIStore((s) => s.showToast);
+  const card = usePaymentMethodsStore((s) => s.cards.find((c) => c.isDefault) ?? s.cards[0] ?? null);
+  return (order, onPaid, done) => {
+    if (card && cardChargeOk(card.expiry)) {
+      onPaid();
+      showToast(`${done} — تم الدفع من ${cardLabel(card)}`, 'success');
+      return;
+    }
+    navigate('/numbers/checkout', { state: { order, declined: !!card } });
+  };
+}
+
 const STATUS_TONE: Record<NumberStatus, string> = {
   active: 'bg-success/15 text-success',
   pending_docs: 'bg-warning/15 text-warning',
   in_review: 'bg-primary/10 text-primary',
+  pending_payment: 'bg-warning/15 text-warning',
   suspended: 'bg-danger/10 text-danger',
 };
 
@@ -101,16 +139,16 @@ export default function Numbers(): JSX.Element {
             </div>
             <div className="min-w-0">
               <h1 className="text-h1 font-bold leading-tight">الأرقام والاتصالات</h1>
-              <p className="text-small opacity-90 mt-1">اشترِ أرقامًا من دول مختلفة، واتصل وأرسل رسائل منها داخل الدولة وخارجها — والمكالمات تصل لفريقك في Qhub.</p>
+              <p className="text-small opacity-90 mt-1">اشترِ أرقامًا من دول مختلفة، واتصل وأرسل رسائل منها داخل الدولة وخارجها.</p>
             </div>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            <div className="bg-white/10 backdrop-blur px-4 py-3 rounded-xl ring-1 ring-white/15 leading-tight">
+            <div className="min-w-[11rem] bg-white/10 backdrop-blur px-4 py-3 rounded-xl ring-1 ring-white/15 leading-tight">
               <p className="text-[11px] opacity-75 font-medium inline-flex items-center gap-1.5">
                 <Wallet className="h-3.5 w-3.5" /> رصيد الاتصالات
               </p>
               <p className="text-h2 font-extrabold tabular-nums mt-0.5">{moneyExact(s.balance)}</p>
-              {low && <p className="text-[11px] text-amber-200 font-semibold mt-0.5">الرصيد منخفض</p>}
+              <p className={cn('text-[11px] mt-0.5', low ? 'text-amber-200 font-semibold' : 'opacity-75')}>{low ? 'الرصيد منخفض' : 'رصيد واحد تسحب منه كل أرقامك'}</p>
             </div>
             {canManage && (
               <button type="button" onClick={() => setTopUpOpen(true)} className="h-10 px-4 rounded-full bg-white text-primary text-small font-bold inline-flex items-center gap-1.5 hover:bg-white/90">
@@ -167,7 +205,7 @@ export default function Numbers(): JSX.Element {
               onBuy={() => setTab('buy')}
             />
           )}
-          {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} onTopUp={() => setTopUpOpen(true)} />}
+          {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} />}
           {tab === 'logs' && <Logs />}
           {tab === 'tx' && <TxList />}
         </div>
@@ -223,10 +261,13 @@ function MyNumbers({
     n.forwardTo
       ? `تحويل إلى ${n.forwardTo}`
       : n.route.kind === 'department'
-        ? `قسم ${departments.find((d) => d.id === n.route.id)?.name ?? '—'}`
+        ? `قسم ${departments.find((d) => d.id === n.route.id)?.name ?? '—'} — أول موظف متاح فيه`
         : n.route.kind === 'agent'
           ? agents.find((a) => a.id === n.route.id)?.name ?? '—'
-          : 'توزيع تلقائي على الفريق';
+          : 'أول موظف متاح في الفريق';
+  const pay = usePay();
+  const activatePaid = useNumbersStore((s) => s.activatePaid);
+  const [incoming, setIncoming] = useState<OwnedNumber | null>(null);
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {numbers.map((n) => {
@@ -235,7 +276,7 @@ function MyNumbers({
           <div key={n.id} className="rounded-card border border-border-light dark:border-border-dark p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="h-10 w-10 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center text-xl flex-shrink-0">{c?.flag}</span>
+                <span className="h-10 w-10 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} /></span>
                 <div className="min-w-0">
                   <b className="text-body block"><Ltr>{n.e164}</Ltr></b>
                   <span className="text-small text-muted-light dark:text-muted-dark truncate block">{n.label}</span>
@@ -259,7 +300,7 @@ function MyNumbers({
                 <dd className="font-medium">{n.renewsAt ? `${n.autoRenew ? 'تلقائي' : 'يدوي'} · ${formatDate(n.renewsAt)}` : '—'}</dd>
               </div>
               <div className="col-span-2">
-                <dt className="text-muted-light dark:text-muted-dark">المكالمات الواردة</dt>
+                <dt className="text-muted-light dark:text-muted-dark">يرد على المكالمات والرسائل</dt>
                 <dd className="font-medium">{routeLabel(n)}</dd>
               </div>
             </dl>
@@ -267,10 +308,24 @@ function MyNumbers({
               {n.status === 'pending_docs' && canManage && (
                 <Button size="sm" className="text-white" onClick={() => onDocs(n.country)}><FileUp className="h-4 w-4" /> ارفع المستندات</Button>
               )}
-              {n.status === 'in_review' && <span className="text-[12px] text-muted-light dark:text-muted-dark">يتفعّل الرقم تلقائيًا بعد موافقة الجهة المختصة على المستندات.</span>}
+              {n.status === 'in_review' && <span className="text-[12px] text-muted-light dark:text-muted-dark">بعد موافقة الجهة المختصة على المستندات تدفع الشهر الأول ويتفعّل الرقم.</span>}
+              {n.status === 'pending_payment' && canManage && (
+                <Button
+                  size="sm"
+                  className="text-white"
+                  onClick={() => pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم تفعيل الرقم')}
+                >
+                  ادفع {moneyExact(n.monthlyUsd)} وفعّل
+                </Button>
+              )}
               {n.status === 'suspended' && <span className="text-[12px] text-danger">اشحن الرصيد ويتفعّل الرقم تلقائيًا.</span>}
               {n.status === 'active' && canUse && (
                 <Button size="sm" variant="secondary" onClick={() => onCall(n.id)}><PhoneCall className="h-4 w-4" /> اتصال أو رسالة</Button>
+              )}
+              {n.status === 'active' && (
+                <Button size="sm" variant="ghost" onClick={() => setIncoming(n)} title="تجربة: مكالمة تصل على هذا الرقم">
+                  <PhoneIncoming className="h-4 w-4" /> جرّب مكالمة واردة
+                </Button>
               )}
               {canManage && (
                 <Button size="sm" variant="ghost" onClick={() => onSettings(n.id)}><Settings2 className="h-4 w-4" /> الإعدادات</Button>
@@ -279,12 +334,58 @@ function MyNumbers({
           </div>
         );
       })}
+      {incoming && <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />}
     </div>
   );
 }
 
+/**
+ * A call reaching one of the client's numbers. It rings in the browser of whoever the number routes to
+ * (the agent, or the first free agent of the department / team); unanswered it's logged as missed.
+ */
+function IncomingCall({ n, answerer, onClose }: { n: OwnedNumber; answerer: string; onClose: () => void }): JSX.Element {
+  const logIncoming = useNumbersStore((s) => s.logIncoming);
+  const showToast = useUIStore((s) => s.showToast);
+  const [from] = useState(() => (n.country === 'GB' ? '+447911123456' : n.country === 'US' ? '+12125550188' : '+96891234567'));
+  const [secs, setSecs] = useState<number | null>(null);
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearInterval(timer.current), []);
+  const answer = (): void => {
+    setSecs(0);
+    timer.current = window.setInterval(() => setSecs((x) => (x === null ? null : x + 1)), 1000);
+  };
+  const finish = (answered: boolean): void => {
+    window.clearInterval(timer.current);
+    logIncoming(n.id, from, answered ? Math.max(1, secs ?? 1) : null);
+    showToast(answered ? 'انتهت المكالمة — سُجّلت في «المكالمات والرسائل»' : 'سُجّلت كمكالمة فائتة', answered ? 'success' : 'info');
+    onClose();
+  };
+  return (
+    <Modal open onClose={() => undefined} title="مكالمة واردة" size="sm">
+      <div className="text-center space-y-3">
+        <span className="mx-auto h-16 w-16 rounded-full bg-success/15 text-success flex items-center justify-center"><PhoneIncoming className="h-8 w-8" /></span>
+        <p className="text-h2 font-bold"><Ltr>{from}</Ltr></p>
+        <p className="text-small text-muted-light dark:text-muted-dark">على رقمك <Ltr>{n.e164}</Ltr> · {n.label}</p>
+        <p className="text-small">ترن عند: <b>{answerer}</b></p>
+        {secs === null ? (
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <Button variant="danger" onClick={() => finish(false)}><PhoneOff className="h-4 w-4" /> رفض</Button>
+            <Button variant="success" onClick={answer}><Phone className="h-4 w-4" /> رد</Button>
+          </div>
+        ) : (
+          <>
+            <p className="text-[32px] font-extrabold tabular-nums">{dur(secs)}</p>
+            <Button variant="danger" className="w-full" onClick={() => finish(true)}><PhoneOff className="h-4 w-4" /> إنهاء المكالمة</Button>
+          </>
+        )}
+        <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تجربة: في النظام الفعلي ترن المكالمة في متصفح الموظف المسؤول، وتُسجَّل على جهة الاتصال.</p>
+      </div>
+    </Modal>
+  );
+}
+
 /* ── شراء رقم ───────────────────────────────────────────────────────── */
-function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDocs: boolean) => void; onTopUp: () => void }): JSX.Element {
+function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolean) => void }): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const docs = useNumbersStore((s) => s.docs);
   const showToast = useUIStore((s) => s.showToast);
@@ -303,17 +404,34 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
     setResults(null);
   }, [country]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pay = usePay();
+  const agents = useDataStore((s) => s.agents);
+  const departments = useDataStore((s) => s.departments);
+  const [route, setRoute] = useState(agents[0] ? `agent:${agents[0].id}` : 'auto');
+  const routeOf = (): OwnedNumber['route'] => {
+    const [kind, id] = route.split(':');
+    return { kind: kind as OwnedNumber['route']['kind'], id };
+  };
   const doBuy = (): void => {
-    if (!confirm) return;
-    const err = buy(country, type, confirm);
+    if (!confirm || !offer) return;
+    const e164 = confirm;
     setConfirm(null);
-    if (err) {
-      showToast(err, 'error');
-      if (err.includes('اشحن')) onTopUp();
-      return;
+    // Documents first: the number is reserved free and paid for once they're approved.
+    if (needsDocs) {
+      const err = buy(country, type, e164, { paid: false, route: routeOf() });
+      if (err) return showToast(err, 'error');
+      showToast('تم حجز الرقم — ارفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل', 'success');
+      return onBought(country, docState !== 'in_review');
     }
-    showToast(needsDocs ? 'تم حجز الرقم — ارفع المستندات لتفعيله' : `تم شراء ${confirm} وتفعيله`, 'success');
-    onBought(country, needsDocs && docState !== 'in_review');
+    pay(
+      { kind: 'buy', usd: offer.monthlyUsd, country, type, e164, route: routeOf() },
+      () => {
+        const err = buy(country, type, e164, { paid: true, route: routeOf() });
+        if (err) showToast(err, 'error');
+        else onBought(country, false);
+      },
+      `تم شراء ${e164} وتفعيله`,
+    );
   };
 
   return (
@@ -322,7 +440,7 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
         <Select label="الدولة" value={country} onChange={(e) => setCountry(e.target.value)}>
           {NUMBER_COUNTRIES.map((x) => (
             <option key={x.code} value={x.code} disabled={x.offers.length === 0}>
-              {x.flag} {x.nameAr}{x.offers.length === 0 ? ' — غير متاح حاليًا' : ''}
+              {x.nameAr}{x.offers.length === 0 ? ' — غير متاح حاليًا' : ''}
             </option>
           ))}
         </Select>
@@ -333,6 +451,8 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
         </Select>
         <Input label="يحتوي على (اختياري)" value={contains} dir="ltr" inputMode="numeric" placeholder="مثال: 555" onChange={(e) => setContains(e.target.value)} />
       </div>
+
+      <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-1">{TYPE_HINT[type]}</p>
 
       {offer && (
         <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/60 p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-small">
@@ -368,7 +488,7 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
             {results.map((num) => (
               <div key={num} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <span className="text-xl">{c.flag}</span>
+                  <Flag code={c.code} />
                   <b className="text-body"><Ltr>{num}</Ltr></b>
                 </div>
                 <div className="flex items-center gap-3">
@@ -388,7 +508,7 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirm(null)}>إلغاء</Button>
-            <Button className="text-white" onClick={doBuy}>{needsDocs ? 'احجز الرقم' : 'شراء وتفعيل'}</Button>
+            <Button className="text-white" onClick={doBuy}>{needsDocs ? 'احجز الرقم' : offer ? `ادفع ${moneyExact(offer.monthlyUsd)}` : 'ادفع'}</Button>
           </>
         }
       >
@@ -396,12 +516,24 @@ function BuyNumber({ onBought, onTopUp }: { onBought: (country: string, needsDoc
           <div className="space-y-3 text-small">
             <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
               <Row k="الرقم" v={<Ltr>{confirm}</Ltr>} />
-              <Row k="الدولة والنوع" v={`${c.flag} ${c.nameAr} · ${TYPE_LABEL[type]}`} />
-              <Row k="الإيجار" v={`${moneyExact(offer.monthlyUsd)} / شهر — يتجدد تلقائيًا من رصيد الاتصالات`} />
+              <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[type]}`} />
+              <Row k="الإيجار" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
+              <Row k="التجديد" v="شهريًا من رصيد الاتصالات" />
             </div>
             <p className="text-muted-light dark:text-muted-dark">
-              {needsDocs ? 'لن يُخصم شيء الآن — يُخصم الشهر الأول عند تفعيل الرقم بعد اعتماد المستندات.' : 'يُخصم الشهر الأول الآن من رصيد الاتصالات.'}
+              {needsDocs
+                ? 'لن يُخصم شيء الآن — بعد اعتماد المستندات تدفع الشهر الأول ويتفعّل الرقم.'
+                : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من رصيد الاتصالات.'}
             </p>
+            <Select label="مين يرد على المكالمات والرسائل الواردة؟" value={route} onChange={(e) => setRoute(e.target.value)}>
+              <optgroup label="موظف">
+                {agents.map((a) => <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>)}
+              </optgroup>
+              <optgroup label="قسم — أول موظف متاح فيه">
+                {departments.map((d) => <option key={d.id} value={`department:${d.id}`}>{d.name}</option>)}
+              </optgroup>
+              <option value="auto">أول موظف متاح في الفريق</option>
+            </Select>
           </div>
         )}
       </Modal>
@@ -525,14 +657,14 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
         <div className="p-5 space-y-4">
           <p className="text-h3 font-bold"><Ltr>{n.e164}</Ltr></p>
           <Input label="اسم الرقم" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <Select label="المكالمات والرسائل الواردة" value={route} onChange={(e) => setRoute(e.target.value)}>
-            <option value="auto">توزيع تلقائي على الفريق</option>
-            <optgroup label="قسم">
-              {departments.map((d) => <option key={d.id} value={`department:${d.id}`}>{d.name}</option>)}
-            </optgroup>
+          <Select label="مين يرد على المكالمات والرسائل الواردة؟" value={route} onChange={(e) => setRoute(e.target.value)}>
             <optgroup label="موظف">
               {agents.map((a) => <option key={a.id} value={`agent:${a.id}`}>{a.name}</option>)}
             </optgroup>
+            <optgroup label="قسم — أول موظف متاح فيه">
+              {departments.map((d) => <option key={d.id} value={`department:${d.id}`}>{d.name}</option>)}
+            </optgroup>
+            <option value="auto">أول موظف متاح في الفريق</option>
           </Select>
           <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="لو حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة." />
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3">
@@ -627,21 +759,23 @@ function Dialer({ from, onClose, onTopUp }: { from?: string; onClose: () => void
         <Select label="من رقم" value={fromId} disabled={secs !== null} onChange={(e) => setFromId(e.target.value)}>
           {numbers.map((n) => (
             <option key={n.id} value={n.id} disabled={mode === 'sms' && !n.caps.includes('sms')}>
-              {countryOf(n.country)?.flag} {n.e164} — {n.label}{mode === 'sms' && !n.caps.includes('sms') ? ' (لا يدعم SMS)' : ''}
+              {n.e164} — {n.label}{mode === 'sms' && !n.caps.includes('sms') ? ' (لا يدعم SMS)' : ''}
             </option>
           ))}
         </Select>
         <Input label="إلى" value={to} dir="ltr" disabled={secs !== null} placeholder="+9689xxxxxxx" onChange={(e) => setTo(e.target.value)} />
-        {to && !valid && <p className="text-[12px] text-danger -mt-2">اكتب الرقم بالصيغة الدولية، مثل +9689xxxxxxx</p>}
-        {valid && (
-          <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3 text-small flex items-center justify-between gap-3 flex-wrap">
-            <span>
-              {dest ? `${dest.flag} ${dest.nameAr}` : 'دولة أخرى'} · {international ? 'دولي' : 'داخل الدولة'}
+        {valid ? (
+          <div className="rounded-xl bg-primary/5 border border-primary/20 p-3 text-small flex items-center justify-between gap-3 flex-wrap">
+            <span className="inline-flex items-center gap-2">
+              <Flag code={dest?.code} />
+              {dest ? dest.nameAr : 'دولة أخرى'} · {international ? 'مكالمة دولية' : 'داخل الدولة'}
             </span>
-            <span className="font-semibold">
-              {mode === 'call' ? `${rateMoney(rate.callUsd)} / دقيقة` : `${rateMoney(rate.smsUsd)} / رسالة`}
+            <span className="font-bold text-primary">
+              {mode === 'call' ? `تكلفة الدقيقة ${rateMoney(rate.callUsd)}` : `تكلفة الرسالة ${rateMoney(rate.smsUsd)}`}
             </span>
           </div>
+        ) : (
+          <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">اكتب الرقم بالصيغة الدولية وتظهر لك تكلفة {mode === 'call' ? 'الدقيقة' : 'الرسالة'} لهذه المكالمة.</p>
         )}
 
         {mode === 'call' ? (
@@ -705,13 +839,13 @@ function TopUpModal({ open, onClose }: { open: boolean; onClose: () => void }): 
   const customErr = pick === 'custom' && custom !== '' && (!Number.isFinite(n) || n < min || n > max);
   const usd = pick === 'custom' ? (Number.isFinite(n) && n >= min && n <= max ? n / c.rate : null) : pick;
 
+  const payFlow = usePay();
   const pay = (): void => {
-    if (!card) return showToast('أضف وسيلة دفع من الإعدادات أولًا', 'error');
     if (usd === null) return showToast(`المبلغ لازم يكون بين ${formatMoney(min, c.code)} و ${formatMoney(max, c.code)}`, 'error');
-    topUp(Math.round(usd * 100) / 100, `شحن رصيد — ${cardLabel(card)}`);
+    const amount = Math.round(usd * 100) / 100;
     setAuto({ ...auto, on: autoOn });
-    showToast('تم شحن رصيد الاتصالات', 'success');
     onClose();
+    payFlow({ kind: 'topup', usd: amount }, () => topUp(amount, `شحن رصيد — ${card ? cardLabel(card) : 'بطاقة'}`), 'تم شحن رصيد الاتصالات');
   };
 
   return (
@@ -765,7 +899,7 @@ function TopUpModal({ open, onClose }: { open: boolean; onClose: () => void }): 
           </span>
           <input type="checkbox" checked={autoOn} onChange={(e) => setAutoOn(e.target.checked)} className="h-5 w-5 accent-primary" />
         </label>
-        <p className="text-[12px] text-muted-light dark:text-muted-dark">الدفع تجريبي حاليًا ولن يُخصم أي مبلغ فعلي.</p>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark">يُدفع من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. الدفع تجريبي حاليًا.</p>
       </div>
     </Modal>
   );
@@ -812,7 +946,7 @@ function Logs(): JSX.Element {
                         {missed ? <PhoneMissed className="h-4 w-4" /> : <k.Icon className="h-4 w-4" />} {missed ? 'مكالمة فائتة' : k.label}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{destOf(l.peer)?.flag} <Ltr>{l.peer}</Ltr></td>
+                    <td className="px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={destOf(l.peer)?.code} /><Ltr>{l.peer}</Ltr></span></td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><Ltr>{numbers.find((n) => n.id === l.numberId)?.e164 ?? '—'}</Ltr></td>
                     <td className="px-3 py-2.5 tabular-nums">{dur(l.durationSec)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{l.costUsd ? rateMoney(l.costUsd) : '—'}</td>

@@ -28,6 +28,7 @@ const AIBalanceCheckout = lazy(() => import('@pages/AIBalanceCheckout'));
 const Billing = lazy(() => import('@pages/Billing'));
 const Referral = lazy(() => import('@pages/Referral'));
 const Numbers = lazy(() => import('@pages/Numbers'));
+const NumbersCheckout = lazy(() => import('@pages/NumbersCheckout'));
 const Developers = lazy(() => import('@pages/Developers'));
 const Integrations = lazy(() => import('@pages/Integrations'));
 const IntegrationDetail = lazy(() => import('@pages/IntegrationDetail'));
@@ -125,6 +126,7 @@ export default function App(): JSX.Element {
           <Route path="/team/roles" element={<Roles />} />
           <Route path="/team/:agentId" element={<AgentDetail />} />
           <Route path="/numbers" element={<Numbers />} />
+          <Route path="/numbers/checkout" element={<NumbersCheckout />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/new" element={<IntegrationWizard />} />
           <Route path="/integrations/:id" element={<IntegrationDetail />} />
