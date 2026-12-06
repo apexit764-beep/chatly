@@ -1,14 +1,22 @@
-import { MessageSquareText, Plus, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Plus, Search, Sparkles } from 'lucide-react';
 import { Card } from '@components/ui';
 import { AssistantChatView } from '@components/assistant/AssistantChatView';
 import { useAssistantChat } from '@components/assistant/useAssistantChat';
 import { usePermission } from '@/hooks/usePermission';
 import { formatDate, formatTime } from '@/utils/format';
 import { cn } from '@/utils/cn';
+import type { AssistantSession } from '@/store/useAssistantStore';
 
 export default function Assistant(): JSX.Element {
   const { has } = usePermission();
   const chat = useAssistantChat();
+  const [q, setQ] = useState('');
+  const groups = useMemo(() => {
+    const term = q.trim();
+    const list = term ? chat.history.filter((s) => s.title.includes(term) || s.msgs.some((m) => (m.r === 'u' ? m.t : m.a.intro ?? '').includes(term))) : chat.history;
+    return groupByDay(list);
+  }, [chat.history, q]);
 
   if (!has('ai.view')) {
     return (
@@ -41,48 +49,67 @@ export default function Assistant(): JSX.Element {
         </div>
       </div>
       <div className="flex min-h-0 flex-1 gap-3.5">
-        <aside className="hidden w-[260px] flex-none flex-col overflow-y-auto rounded-card border border-border-light bg-white p-3 dark:border-border-dark dark:bg-surface-dark md:flex">
-          <button type="button" onClick={chat.newChat} className="mb-4 flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-gradient-to-l from-primary to-primary-dark py-2.5 text-small font-bold text-white shadow-sm transition-shadow hover:shadow-md" style={{ color: '#fff' }}>
-            <Plus className="h-4 w-4" /> محادثة جديدة
-          </button>
-          {chat.history.length === 0 ? (
-            <p className="py-6 text-center text-small text-muted-light dark:text-muted-dark">لا توجد محادثات بعد.</p>
-          ) : (
-            <div className="space-y-4">
-              {groupByDay(chat.history).map(([label, list]) => (
+        <aside className="hidden w-[290px] flex-none flex-col overflow-hidden rounded-card border border-border-light bg-white dark:border-border-dark dark:bg-surface-dark md:flex">
+          <div className="space-y-3 border-b border-border-light p-3 dark:border-border-dark">
+            <button type="button" onClick={chat.newChat} className="flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-gradient-to-l from-primary to-primary-dark py-2.5 text-small font-bold text-white shadow-sm transition-shadow hover:shadow-md" style={{ color: '#fff' }}>
+              <Plus className="h-4 w-4" /> محادثة جديدة
+            </button>
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-light dark:text-muted-dark" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="ابحث في المحادثات"
+                aria-label="ابحث في المحادثات"
+                className="h-9 w-full rounded-lg bg-bg-light ps-9 pe-3 text-[13px] outline-none focus:ring-2 focus:ring-primary/20 dark:bg-bg-dark"
+              />
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {chat.history.length === 0 ? (
+              <p className="py-8 text-center text-small text-muted-light dark:text-muted-dark">لا توجد محادثات بعد.</p>
+            ) : groups.length === 0 ? (
+              <p className="py-8 text-center text-small text-muted-light dark:text-muted-dark">لا توجد محادثات بهذا البحث.</p>
+            ) : (
+              groups.map(([label, list]) => (
                 <section key={label}>
-                  <div className="mb-1.5 flex items-center gap-2 px-1">
-                    <span className="text-[11px] font-bold text-muted-light dark:text-muted-dark">{label}</span>
-                    <span className="rounded-full bg-bg-light px-1.5 text-[10px] font-semibold text-muted-light dark:bg-bg-dark dark:text-muted-dark">{list.length}</span>
-                    <span className="h-px flex-1 bg-border-light dark:bg-border-dark" />
-                  </div>
-                  <ul className="divide-y divide-border-light/70 dark:divide-border-dark/70">
+                  <h3 className="sticky top-0 z-[1] border-y border-border-light bg-bg-light px-4 py-1.5 text-[11px] font-bold text-muted-light first:border-t-0 dark:border-border-dark dark:bg-bg-dark dark:text-muted-dark">{label}</h3>
+                  <ul className="divide-y divide-border-light dark:divide-border-dark">
                     {list.map((s) => {
                       const on = s.id === chat.session?.id;
                       return (
-                        <li key={s.id} className="py-0.5">
+                        <li key={s.id}>
                           <button
                             type="button"
                             onClick={() => chat.open(s.id)}
                             aria-current={on ? 'true' : undefined}
-                            className={cn(
-                              'relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-start transition-colors',
-                              on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark',
-                            )}
+                            className={cn('relative flex w-full gap-3 px-4 py-3 text-start transition-colors', on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark')}
                           >
-                            {on && <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-primary" />}
-                            <MessageSquareText className={cn('h-4 w-4 flex-none', on ? 'text-primary' : 'text-muted-light dark:text-muted-dark')} />
-                            <span className={cn('min-w-0 flex-1 truncate text-small', on ? 'font-bold text-primary' : 'font-medium')}>{s.title}</span>
-                            <span className="flex-none text-[11px] tabular-nums text-muted-light dark:text-muted-dark">{whenShort(s.createdAt)}</span>
+                            {on && <span className="absolute inset-y-0 start-0 w-[3px] bg-primary" />}
+                            <span
+                              className={cn(
+                                'flex h-9 w-9 flex-none items-center justify-center rounded-full',
+                                on ? 'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white' : 'bg-violet-500/10 text-violet-500',
+                              )}
+                            >
+                              <Sparkles className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className={cn('truncate text-[13.5px] font-bold', on && 'text-primary')}>{s.title}</span>
+                                <span className="flex-none text-[11px] tabular-nums text-muted-light dark:text-muted-dark">{whenShort(s.createdAt)}</span>
+                              </span>
+                              {lastReply(s) && <span className="mt-0.5 block truncate text-[12px] text-muted-light dark:text-muted-dark">{lastReply(s)}</span>}
+                            </span>
                           </button>
                         </li>
                       );
                     })}
                   </ul>
                 </section>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-border-light bg-white dark:border-border-dark dark:bg-surface-dark">
           <AssistantChatView idPrefix="assistant_page" wide />
@@ -121,4 +148,13 @@ function groupByDay<T extends { createdAt: string }>(list: T[]): [string, T[]][]
 /** Today → the time; earlier → a short date. */
 function whenShort(iso: string): string {
   return dayStart(new Date(iso)) >= dayStart(new Date()) ? formatTime(iso) : formatDate(iso).replace(/\s*\d{4}$/, '');
+}
+
+/** The assistant's latest reply, as a one-line preview under the title. */
+function lastReply(s: AssistantSession): string {
+  for (let i = s.msgs.length - 1; i >= 0; i--) {
+    const m = s.msgs[i];
+    if (m.r === 'a' && m.a.intro) return m.a.intro.replace(/[:：.]\s*$/, '');
+  }
+  return '';
 }
