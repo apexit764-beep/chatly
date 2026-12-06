@@ -3,7 +3,7 @@ import { Card } from '@components/ui';
 import { AssistantChatView } from '@components/assistant/AssistantChatView';
 import { useAssistantChat } from '@components/assistant/useAssistantChat';
 import { usePermission } from '@/hooks/usePermission';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatTime } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
 export default function Assistant(): JSX.Element {
@@ -48,37 +48,40 @@ export default function Assistant(): JSX.Element {
           {chat.history.length === 0 ? (
             <p className="py-6 text-center text-small text-muted-light dark:text-muted-dark">لا توجد محادثات بعد.</p>
           ) : (
-            <ul className="space-y-1">
-              {chat.history.map((s) => {
-                const on = s.id === chat.session?.id;
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => chat.open(s.id)}
-                      aria-current={on ? 'true' : undefined}
-                      className={cn(
-                        'group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition-colors',
-                        on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'flex h-9 w-9 flex-none items-center justify-center rounded-lg transition-colors',
-                          on ? 'bg-primary text-white' : 'bg-bg-light text-muted-light group-hover:text-primary dark:bg-bg-dark dark:text-muted-dark',
-                        )}
-                      >
-                        <MessageSquareText className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className={cn('block truncate text-small leading-5', on ? 'font-bold text-primary' : 'font-semibold')}>{s.title}</span>
-                        <span className="mt-0.5 block text-[11.5px] text-muted-light dark:text-muted-dark">{formatDate(s.createdAt)}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="space-y-4">
+              {groupByDay(chat.history).map(([label, list]) => (
+                <section key={label}>
+                  <div className="mb-1.5 flex items-center gap-2 px-1">
+                    <span className="text-[11px] font-bold text-muted-light dark:text-muted-dark">{label}</span>
+                    <span className="rounded-full bg-bg-light px-1.5 text-[10px] font-semibold text-muted-light dark:bg-bg-dark dark:text-muted-dark">{list.length}</span>
+                    <span className="h-px flex-1 bg-border-light dark:bg-border-dark" />
+                  </div>
+                  <ul className="divide-y divide-border-light/70 dark:divide-border-dark/70">
+                    {list.map((s) => {
+                      const on = s.id === chat.session?.id;
+                      return (
+                        <li key={s.id} className="py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => chat.open(s.id)}
+                            aria-current={on ? 'true' : undefined}
+                            className={cn(
+                              'relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-start transition-colors',
+                              on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark',
+                            )}
+                          >
+                            {on && <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-primary" />}
+                            <MessageSquareText className={cn('h-4 w-4 flex-none', on ? 'text-primary' : 'text-muted-light dark:text-muted-dark')} />
+                            <span className={cn('min-w-0 flex-1 truncate text-small', on ? 'font-bold text-primary' : 'font-medium')}>{s.title}</span>
+                            <span className="flex-none text-[11px] tabular-nums text-muted-light dark:text-muted-dark">{whenShort(s.createdAt)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
           )}
         </aside>
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-border-light bg-white dark:border-border-dark dark:bg-surface-dark">
@@ -87,4 +90,35 @@ export default function Assistant(): JSX.Element {
       </div>
     </div>
   );
+}
+
+const DAY = 86_400_000;
+const dayStart = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Conversations under «اليوم / أمس / هذا الأسبوع / هذا الشهر / أقدم», newest first, empty groups dropped. */
+function groupByDay<T extends { createdAt: string }>(list: T[]): [string, T[]][] {
+  const today = dayStart(new Date());
+  const label = (iso: string): string => {
+    const d = dayStart(new Date(iso));
+    if (d >= today) return 'اليوم';
+    if (d >= today - DAY) return 'أمس';
+    if (d >= today - 6 * DAY) return 'هذا الأسبوع';
+    if (d >= today - 29 * DAY) return 'هذا الشهر';
+    return 'أقدم';
+  };
+  const out: [string, T[]][] = [];
+  [...list]
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .forEach((s) => {
+      const l = label(s.createdAt);
+      const g = out.find(([k]) => k === l);
+      if (g) g[1].push(s);
+      else out.push([l, [s]]);
+    });
+  return out;
+}
+
+/** Today → the time; earlier → a short date. */
+function whenShort(iso: string): string {
+  return dayStart(new Date(iso)) >= dayStart(new Date()) ? formatTime(iso) : formatDate(iso).replace(/\s*\d{4}$/, '');
 }
