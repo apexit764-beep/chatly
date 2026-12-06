@@ -300,9 +300,9 @@ export default function Developers(): JSX.Element {
 
   const doRotate = async (k: ApiKey): Promise<void> => {
     const ok = await confirm({
-      title: 'تجديد المفتاح',
+      title: 'إعادة إنشاء المفتاح',
       message: `سيتوقف «${k.name}» ويُنشأ مفتاح جديد بالاسم والصلاحيات نفسها. حدّث المفتاح في تطبيقك.`,
-      confirmText: 'تجديد',
+      confirmText: 'إعادة إنشاء',
     });
     if (!ok) return;
     rotateKey(k.id);
@@ -522,7 +522,7 @@ export default function Developers(): JSX.Element {
                           {!k.revokedAt && (
                             <div className="flex items-center gap-1.5">
                               <Button variant="secondary" size="sm" onClick={() => void doRotate(k)}>
-                                <RefreshCw className="h-3.5 w-3.5" /> تجديد
+                                <RefreshCw className="h-3.5 w-3.5" /> إعادة إنشاء
                               </Button>
                               <Button variant="ghost" size="sm" className="text-danger" onClick={() => void doRevoke(k)}>
                                 <XCircle className="h-3.5 w-3.5" /> إلغاء
@@ -947,7 +947,7 @@ export default function Developers(): JSX.Element {
             <div className="rounded-card border border-warning/30 bg-warning/10 px-4 py-3 flex items-start gap-3 text-small">
               <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
               <p>
-                انسخ مفتاح «{justCreated.name}» واحفظه في مكان آمن، لن يظهر مرة أخرى. إذا فقدته يمكنك تجديده للحصول على مفتاح جديد.
+                انسخ مفتاح «{justCreated.name}» واحفظه في مكان آمن، لن يظهر مرة أخرى. إذا فقدته يمكنك إعادة إنشائه للحصول على مفتاح جديد.
               </p>
             </div>
             <div className="flex items-center gap-2">
