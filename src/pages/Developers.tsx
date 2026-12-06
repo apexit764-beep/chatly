@@ -300,9 +300,9 @@ export default function Developers(): JSX.Element {
 
   const doRotate = async (k: ApiKey): Promise<void> => {
     const ok = await confirm({
-      title: 'تدوير المفتاح',
-      message: `سيتوقف «${k.name}» ويُنشأ مفتاح جديد بنفس الاسم والصلاحيات. حدّث المفتاح في تطبيقك.`,
-      confirmText: 'تدوير',
+      title: 'تجديد المفتاح',
+      message: `سيتوقف «${k.name}» ويُنشأ مفتاح جديد بالاسم والصلاحيات نفسها. حدّث المفتاح في تطبيقك.`,
+      confirmText: 'تجديد',
     });
     if (!ok) return;
     rotateKey(k.id);
@@ -324,10 +324,10 @@ export default function Developers(): JSX.Element {
   };
 
   const tabs: [Tab, string, JSX.Element][] = [
-    ['keys', 'المفاتيح', <KeyRound key="i" className="h-3.5 w-3.5" />],
+    ['keys', 'مفاتيح API', <KeyRound key="i" className="h-3.5 w-3.5" />],
     ['settings', 'إعدادات OTP', <ShieldCheck key="i" className="h-3.5 w-3.5" />],
     ['logs', 'السجلات', <Terminal key="i" className="h-3.5 w-3.5" />],
-    ['webhook', 'الويبهوك', <Webhook key="i" className="h-3.5 w-3.5" />],
+    ['webhook', 'Webhook', <Webhook key="i" className="h-3.5 w-3.5" />],
     ['docs', 'التوثيق', <FileCode2 key="i" className="h-3.5 w-3.5" />],
   ];
 
@@ -397,7 +397,7 @@ export default function Developers(): JSX.Element {
             <p className="text-muted-light dark:text-muted-dark mt-0.5">
               {otpUsed.toLocaleString('en-US')} من {otpLimit.toLocaleString('en-US')} رسالة.{' '}
               {usedPct >= 100
-                ? 'الطلبات الجديدة على المفاتيح الحقيقية تُرفض حتى تجديد الدورة أو ترقية الباقة.'
+                ? 'الطلبات الجديدة على مفاتيح Live تُرفض حتى تجديد الدورة أو ترقية الباقة.'
                 : 'الحصة تُصفَّر مع بداية الدورة القادمة.'}{' '}
               <Link to="/subscribe" className="text-primary font-semibold hover:underline">
                 ترقية الباقة
@@ -414,10 +414,10 @@ export default function Developers(): JSX.Element {
           icon={<Send className="h-5 w-5" />}
           iconBg="bg-primary/15"
           iconColor="text-primary"
-          hint="طلبات المفاتيح الحقيقية هذا الشهر. الطلبات التجريبية لا تُحتسب."
+          hint="طلبات مفاتيح Live هذا الشهر. طلبات Test لا تُحتسب."
         />
         <StatCard
-          label="نسبة الوصول"
+          label="نسبة التسليم"
           value={pct(monthRows.length - failed)}
           icon={<Smartphone className="h-5 w-5" />}
           iconBg="bg-whatsapp/15"
@@ -472,7 +472,7 @@ export default function Developers(): JSX.Element {
         {tab === 'keys' && (
           <div className="space-y-4">
             <div className="px-5 flex items-center justify-between gap-3 flex-wrap">
-              <p className="text-small text-muted-light dark:text-muted-dark">استخدم المفتاح في ترويسة كل طلب إلى الـ API.</p>
+              <p className="text-small text-muted-light dark:text-muted-dark">أرسل المفتاح مع كل طلب في Header ‏<code dir="ltr">Authorization: Bearer &lt;key&gt;</code></p>
               {canKeys && (
                 <Button onClick={() => setCreateOpen(true)} className="text-white">
                   <Plus className="h-4 w-4" /> مفتاح جديد
@@ -498,9 +498,9 @@ export default function Developers(): JSX.Element {
                       <td className="px-4 py-3 font-semibold">{k.name}</td>
                       <td className="px-4 py-3">
                         {k.env === 'live' ? (
-                          <Pill className="bg-primary/15 text-primary">حقيقي</Pill>
+                          <Pill className="bg-primary/15 text-primary">Live</Pill>
                         ) : (
-                          <Pill className="bg-muted-light/15 text-muted-light dark:text-muted-dark">تجريبي · مجاني</Pill>
+                          <Pill className="bg-muted-light/15 text-muted-light dark:text-muted-dark">Test · مجاني</Pill>
                         )}
                       </td>
                       <td className="px-4 py-3 text-small font-mono" dir="ltr">
@@ -522,7 +522,7 @@ export default function Developers(): JSX.Element {
                           {!k.revokedAt && (
                             <div className="flex items-center gap-1.5">
                               <Button variant="secondary" size="sm" onClick={() => void doRotate(k)}>
-                                <RefreshCw className="h-3.5 w-3.5" /> تدوير
+                                <RefreshCw className="h-3.5 w-3.5" /> تجديد
                               </Button>
                               <Button variant="ghost" size="sm" className="text-danger" onClick={() => void doRevoke(k)}>
                                 <XCircle className="h-3.5 w-3.5" /> إلغاء
@@ -679,7 +679,7 @@ export default function Developers(): JSX.Element {
                 <table className="w-full text-body">
                   <thead className="bg-bg-light dark:bg-bg-dark text-small text-muted-light dark:text-muted-dark">
                     <tr>
-                      <th className={TH}>معرّف الطلب</th>
+                      <th className={TH}>Request ID</th>
                       <th className={TH}>الرقم</th>
                       <th className={TH}>المفتاح</th>
                       <th className={TH}>البيئة</th>
@@ -699,7 +699,7 @@ export default function Developers(): JSX.Element {
                           {r.phoneMasked}
                         </td>
                         <td className="px-4 py-3 text-small">{keyName(r.keyId)}</td>
-                        <td className="px-4 py-3 text-small">{r.env === 'live' ? 'حقيقي' : 'تجريبي'}</td>
+                        <td className="px-4 py-3 text-small">{r.env === 'live' ? 'Live' : 'Test'}</td>
                         <td className="px-4 py-3">
                           <Pill className={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
                         </td>
@@ -727,9 +727,10 @@ export default function Developers(): JSX.Element {
         {/* ── الويبهوك ──────────────────────────────────────────────── */}
         {tab === 'webhook' && (
           <div className="px-5 pb-5 space-y-4">
-            <p className="text-small text-muted-light dark:text-muted-dark">نرسل حالة كل طلب إلى الرابط الذي تحدده.</p>
+            <p className="text-small text-muted-light dark:text-muted-dark">نرسل طلب POST إلى خادمك عند كل تغيّر في حالة رمز التحقق (إرسال، وصول، تحقق، فشل)، فتعرف النتيجة فورًا دون استعلام متكرر.</p>
             <Input
-              label="رابط الاستقبال"
+              label="Webhook URL"
+              tip="رابط على خادمك يستقبل الإشعارات. يجب أن يبدأ بـ https://"
               placeholder="https://yourapp.com/webhooks/qhub-otp"
               dir="ltr"
               value={hook.url}
@@ -737,13 +738,14 @@ export default function Developers(): JSX.Element {
               onChange={(e) => setHook({ ...hook, url: e.target.value })}
             />
             <div className="space-y-1.5">
-              <span className="text-small font-medium text-muted-light dark:text-muted-dark">سر التوقيع</span>
+              <span className="text-small font-medium text-muted-light dark:text-muted-dark">Signing Secret</span>
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">مفتاح سري نوقّع به كل إشعار نرسله، ليتحقق خادمك أن الإشعار صادر من Qhub فعلًا. احفظه في خادمك ولا تشاركه.</p>
               <div className="flex items-center gap-2 flex-wrap">
                 <code
                   dir="ltr"
                   className="flex-1 min-w-[12rem] h-10 px-3 rounded-input border border-border-light dark:border-border-dark bg-bg-light dark:bg-bg-dark text-small flex items-center overflow-x-auto"
                 >
-                  {hook.secret || 'لم يُولَّد بعد'}
+                  {hook.secret || 'لم يُنشأ بعد'}
                 </code>
                 {canConfigure && (
                   <>
@@ -751,17 +753,17 @@ export default function Developers(): JSX.Element {
                       variant="secondary"
                       onClick={() => {
                         setHook({ ...hook, secret: generateWebhookSecret() });
-                        showToast('تم توليد سر جديد', 'success');
+                        showToast(hook.secret ? 'تم إنشاء Signing Secret جديد — حدّثه في خادمك' : 'تم إنشاء Signing Secret', 'success');
                       }}
                     >
-                      <RefreshCw className="h-4 w-4" /> توليد سر
+                      <RefreshCw className="h-4 w-4" /> {hook.secret ? 'إنشاء Secret جديد' : 'إنشاء Secret'}
                     </Button>
                     <Button
                       variant="ghost"
                       disabled={!hook.secret}
                       onClick={() => {
                         void navigator.clipboard?.writeText(hook.secret)?.catch(() => undefined);
-                        showToast('تم نسخ السر', 'success');
+                        showToast('تم نسخ Signing Secret', 'success');
                       }}
                     >
                       <Copy className="h-4 w-4" /> نسخ
@@ -771,7 +773,7 @@ export default function Developers(): JSX.Element {
               </div>
             </div>
             <div className="space-y-2">
-              <span className="text-small font-medium text-muted-light dark:text-muted-dark">الأحداث المُرسلة</span>
+              <span className="text-small font-medium text-muted-light dark:text-muted-dark">الأحداث (Events)</span>
               <div className="flex flex-wrap gap-2">
                 {WEBHOOK_EVENTS.map((ev) => {
                   const on = hook.events.includes(ev);
@@ -791,7 +793,7 @@ export default function Developers(): JSX.Element {
                       )}
                     >
                       {on && <Check className="h-3.5 w-3.5 inline-block me-1" />}
-                      {STATUS_LABEL[ev]}
+                      {STATUS_LABEL[ev]} <code dir="ltr" className="ms-1 text-[11px] opacity-70">otp.{ev}</code>
                     </button>
                   );
                 })}
@@ -805,7 +807,7 @@ export default function Developers(): JSX.Element {
                 disabled={!canConfigure}
                 onChange={(e) => setHook({ ...hook, enabled: e.target.checked })}
               />
-              <span className="text-body">تشغيل الويبهوك</span>
+              <span className="text-body">تفعيل Webhook</span>
             </label>
             {canConfigure ? (
               <div className="flex justify-end">
@@ -814,17 +816,17 @@ export default function Developers(): JSX.Element {
                   onClick={() => {
                     if (hook.enabled && !/^https:\/\/.+/.test(hook.url.trim()))
                       return showToast('الرابط يجب أن يبدأ بـ https://', 'error');
-                    if (hook.enabled && !hook.secret) return showToast('ولّد سر التوقيع قبل التشغيل', 'error');
+                    if (hook.enabled && !hook.secret) return showToast('أنشئ Signing Secret قبل التفعيل', 'error');
                     saveWebhook({ ...hook, url: hook.url.trim() });
-                    showToast('تم حفظ الويبهوك', 'success');
+                    showToast('تم حفظ إعدادات Webhook', 'success');
                   }}
                 >
-                  <Check className="h-4 w-4" /> حفظ الويبهوك
+                  <Check className="h-4 w-4" /> حفظ
                 </Button>
               </div>
             ) : (
               <p className="text-small text-muted-light dark:text-muted-dark">
-                ليس لديك صلاحية تعديل الويبهوك.
+                ليس لديك صلاحية تعديل إعدادات Webhook.
               </p>
             )}
           </div>
@@ -899,10 +901,10 @@ export default function Developers(): JSX.Element {
             label="البيئة"
             value={draftKey.env}
             onChange={(e) => setDraftKey({ ...draftKey, env: e.target.value as 'live' | 'test' })}
-            tip="المفتاح التجريبي للتجربة فقط ولا يُخصم من حصة الباقة."
+            tip="مفتاح Test للتجربة أثناء التطوير فقط، ولا يُخصم من حصة الباقة."
           >
-            <option value="live">حقيقي — يُخصم من حصة الباقة</option>
-            <option value="test">تجريبي — مجاني</option>
+            <option value="live">Live — يُخصم من حصة الباقة</option>
+            <option value="test">Test — مجاني</option>
           </Select>
           <div className="space-y-2">
             <span className="text-small font-medium text-muted-light dark:text-muted-dark">الصلاحيات</span>
@@ -936,7 +938,7 @@ export default function Developers(): JSX.Element {
         size="lg"
         footer={
           <Button className="text-white" onClick={dismissJustCreated}>
-            نسختُه، أغلق
+            تم النسخ
           </Button>
         }
       >
@@ -945,7 +947,7 @@ export default function Developers(): JSX.Element {
             <div className="rounded-card border border-warning/30 bg-warning/10 px-4 py-3 flex items-start gap-3 text-small">
               <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
               <p>
-                انسخ مفتاح «{justCreated.name}» واحفظه في مكان آمن، لن يظهر مرة أخرى. إذا فقدته يمكنك تدويره للحصول على مفتاح جديد.
+                انسخ مفتاح «{justCreated.name}» واحفظه في مكان آمن، لن يظهر مرة أخرى. إذا فقدته يمكنك تجديده للحصول على مفتاح جديد.
               </p>
             </div>
             <div className="flex items-center gap-2">

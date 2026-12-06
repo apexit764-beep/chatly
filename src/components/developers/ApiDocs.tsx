@@ -259,7 +259,7 @@ const TOC: { group: string; items: [string, string, Method?][] }[] = [
   {
     group: 'مرجع',
     items: [
-      ['webhooks', 'الويبهوك'],
+      ['webhooks', 'Webhook'],
       ['errors', 'رموز الأخطاء'],
       ['limits', 'حدود الاستخدام'],
     ],
@@ -354,13 +354,13 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
           }
         >
           <P>
-            الـ API يرسل رمز تحقق لمستخدمك على واتساب من رقمك المربوط، ثم يتحقق من الرمز الذي يدخله. كل الطلبات والردود بصيغة JSON
+            يرسل Qhub API رمز تحقق لمستخدمك على واتساب من رقمك المربوط، ثم يتحقق من الرمز الذي يدخله. كل الطلبات والردود بصيغة JSON
             عبر HTTPS.
           </P>
           <div className="grid sm:grid-cols-3 gap-3">
             {(
               [
-                [<KeyRound key="i" className="h-4 w-4" />, '1. أنشئ مفتاحًا', <>من تاب «المفاتيح».</>],
+                [<KeyRound key="i" className="h-4 w-4" />, '1. أنشئ مفتاحًا', <>من تبويب «مفاتيح API».</>],
                 [<Zap key="i" className="h-4 w-4" />, '2. أرسل الرمز', <>استدعِ <C>POST /otp/send</C> واحتفظ بـ <C>request_id</C>.</>],
                 [<ShieldCheck key="i" className="h-4 w-4" />, '3. تحقّق', <>استدعِ <C>POST /otp/verify</C> بالرمز الذي أدخله المستخدم.</>],
               ] as [JSX.Element, string, JSX.Element][]
@@ -376,18 +376,18 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
 
         <Section id="auth" title="المصادقة" side={<CodePanel title="Header" code={`Authorization: Bearer ${KEY}`} />}>
           <P>
-            أرسل المفتاح في ترويسة <C>Authorization</C> مع كل طلب. المفتاح يظهر كاملًا مرة واحدة عند إنشائه، فاحفظه في متغيّرات البيئة
+            أرسل المفتاح في Header ‏<C>Authorization</C> مع كل طلب. المفتاح يظهر كاملًا مرة واحدة عند إنشائه، فاحفظه في متغيّرات البيئة
             على الخادم ولا تضعه في كود التطبيق.
           </P>
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="rounded-xl border border-border-light dark:border-border-dark p-3.5">
               <C>qh_live_</C>
-              <p className="text-small mt-2 font-semibold">مفتاح حقيقي</p>
+              <p className="text-small mt-2 font-semibold">مفتاح Live</p>
               <p className="text-[12.5px] text-muted-light dark:text-muted-dark mt-0.5">للإرسال لمستخدميك، ويُخصم من حصة الباقة.</p>
             </div>
             <div className="rounded-xl border border-border-light dark:border-border-dark p-3.5">
               <C>qh_test_</C>
-              <p className="text-small mt-2 font-semibold">مفتاح تجريبي</p>
+              <p className="text-small mt-2 font-semibold">مفتاح Test</p>
               <p className="text-[12.5px] text-muted-light dark:text-muted-dark mt-0.5">للتجربة أثناء التطوير، مجاني ولا يُخصم من الحصة.</p>
             </div>
           </div>
@@ -427,14 +427,14 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
                 name: 'code',
                 type: 'string',
                 required: false,
-                desc: `رمز من عندك بدل توليده تلقائيًا (${codeLength} ${codeType === 'numeric' ? 'أرقام' : 'خانات'}).`,
+                desc: `رمز تحدده أنت بدل الرمز التلقائي (${codeLength} ${codeType === 'numeric' ? 'أرقام' : 'خانات'}).`,
               },
             ]}
           />
           <Fields
             title="Response"
             fields={[
-              { name: 'request_id', type: 'string', desc: 'معرّف الطلب، تحتاجه في التحقق.' },
+              { name: 'request_id', type: 'string', desc: 'معرّف الطلب، يلزمك في خطوة التحقق.' },
               { name: 'status', type: 'string', desc: 'حالة الطلب: sent.' },
               { name: 'expires_in', type: 'integer', desc: `مدة صلاحية الرمز بالثواني (${ttlMin} دقائق).` },
             ]}
@@ -469,7 +469,7 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
           <Fields
             title="Body"
             fields={[
-              { name: 'request_id', type: 'string', required: true, desc: 'المعرّف الذي رجع من /otp/send.' },
+              { name: 'request_id', type: 'string', required: true, desc: 'المعرّف الذي أعاده /otp/send.' },
               { name: 'code', type: 'string', required: true, desc: 'الرمز الذي أدخله المستخدم.' },
             ]}
           />
@@ -496,7 +496,7 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
             </>
           }
         >
-          <P>يرجع حالة طلب سابق. الرقم يرجع مخفيًا جزئيًا.</P>
+          <P>يُعيد حالة طلب سابق، ويظهر الرقم مخفيًا جزئيًا.</P>
           <Fields
             title="status"
             fields={[
@@ -511,7 +511,7 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
 
         <Section
           id="webhooks"
-          title="الويبهوك"
+          title="Webhook"
           side={
             <>
               <CodePanel
@@ -525,7 +525,7 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
             </>
           }
         >
-          <P>عند تفعيل الويبهوك نرسل طلب POST إلى رابطك مع كل تغيير في حالة الطلب، للأحداث التي اخترتها.</P>
+          <P>عند تفعيل Webhook نرسل طلب POST إلى رابطك مع كل تغيير في حالة الطلب، للأحداث التي اخترتها.</P>
           <Fields
             title="Events"
             fields={[
@@ -536,14 +536,14 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
             ]}
           />
           <P>
-            تحقّق من كل طلب بحساب HMAC-SHA256 لجسم الطلب بسر التوقيع ومقارنته بالترويسة <C>X-Qhub-Signature</C>، ثم ردّ بـ <C>2xx</C>{' '}
+            تحقّق من كل طلب بحساب HMAC-SHA256 لجسم الطلب باستخدام Signing Secret ومقارنته بقيمة Header ‏<C>X-Qhub-Signature</C>، ثم أعِد <C>2xx</C>{' '}
             لتأكيد الاستلام.
           </P>
         </Section>
 
         <Section id="errors" title="رموز الأخطاء">
           <P>
-            كل الأخطاء ترجع بنفس الشكل: حقل <C>error</C> ثابت تبني عليه منطقك، و<C>message</C> للقراءة.
+            تُعاد كل الأخطاء بالشكل نفسه: حقل <C>error</C> ثابت تبني عليه منطقك، و<C>message</C> للقراءة.
           </P>
           <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
             <table className="w-full text-small">
@@ -606,8 +606,8 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
             ))}
           </div>
           <P>
-            الحصة تُحتسب على المفاتيح الحقيقية فقط. رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك. يمكنك تغيير
-            الصلاحية والمحاولات والمدة من تاب «إعدادات OTP».
+            تُحتسب الحصة على مفاتيح Live فقط. رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك. يمكنك تغيير
+            الصلاحية والمحاولات والمدة من تبويب «إعدادات OTP».
           </P>
         </Section>
       </div>
