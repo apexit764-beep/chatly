@@ -192,9 +192,9 @@ function TemplateCard({
   );
 }
 
-function SettingsSection({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc: string; children: React.ReactNode }): JSX.Element {
+function SettingsSection({ icon, title, desc, children, className = '' }: { icon: React.ReactNode; title: string; desc: string; children: React.ReactNode; className?: string }): JSX.Element {
   return (
-    <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5">
+    <section className={`${className} rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5`}>
       <div className="flex items-start gap-3 mb-4">
         <span className="h-9 w-9 flex-none rounded-lg bg-primary/10 text-primary flex items-center justify-center">{icon}</span>
         <div className="min-w-0">
@@ -211,7 +211,7 @@ function SettingsSection({ icon, title, desc, children }: { icon: React.ReactNod
 function PhonePreview({ sender, code, ttlMin }: { sender: string; code: string; ttlMin: number }): JSX.Element {
   return (
     <div className="mx-auto w-[270px] flex-none rounded-[2.6rem] bg-slate-900 p-[10px] shadow-xl ring-1 ring-black/10" aria-label="معاينة الرسالة على واتساب">
-      <div className="relative overflow-hidden rounded-[2.05rem] bg-[#EFEAE2] dark:bg-[#0B141A] h-[520px] flex flex-col">
+      <div className="relative overflow-hidden rounded-[2.05rem] bg-[#EFEAE2] dark:bg-[#0B141A] h-[420px] flex flex-col">
         <span aria-hidden className="absolute top-2 left-1/2 -translate-x-1/2 h-5 w-24 rounded-full bg-slate-900 z-10" />
         <div className="bg-[#008069] dark:bg-[#202C33] text-white">
           <div dir="ltr" className="flex justify-between px-6 pt-2.5 pb-1 text-[11px] font-semibold">
@@ -645,7 +645,7 @@ export default function Developers(): JSX.Element {
         {/* ── إعدادات OTP ────────────────────────────────────────────── */}
         {tab === 'settings' && (
           <div className="px-5 pb-5">
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
               <div className="space-y-4 min-w-0">
                 <SettingsSection icon={<Smartphone className="h-4 w-4" />} title="رقم الإرسال" desc="رقم واتساب الذي تصل منه رسائل التحقق لمستخدميك.">
                     <Select
@@ -746,9 +746,18 @@ export default function Developers(): JSX.Element {
                   </p>
                 )}
               </div>
-              <aside>
-                <SettingsSection icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
-                  <div className="space-y-4">
+              <aside className="flex">
+                <SettingsSection className="flex-1" icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
+                  <div className="flex flex-col xl:flex-row gap-5">
+                    <div className="flex-none rounded-xl bg-bg-light dark:bg-bg-dark py-4 px-4 sm:px-6">
+                      <PhonePreview
+                        sender={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                        code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
+                        ttlMin={Math.round(form.ttlSeconds / 60)}
+                      />
+                      <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3 max-w-[270px] mx-auto">معاينة على جوال المستخدم — تتغير مباشرة مع الإعدادات.</p>
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-4">
                     <TemplateCard
                       part="status"
                       settings={settings}
@@ -760,14 +769,6 @@ export default function Developers(): JSX.Element {
                         showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
                       }}
                     />
-                    <div className="rounded-xl bg-bg-light dark:bg-bg-dark py-5">
-                      <PhonePreview
-                        sender={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
-                        code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
-                        ttlMin={Math.round(form.ttlSeconds / 60)}
-                      />
-                      <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3">معاينة على جوال المستخدم — تتغير مباشرة مع الإعدادات.</p>
-                    </div>
                     <TemplateCard
                       part="details"
                       settings={settings}
@@ -779,6 +780,7 @@ export default function Developers(): JSX.Element {
                         showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
                       }}
                     />
+                    </div>
                   </div>
                 </SettingsSection>
               </aside>
