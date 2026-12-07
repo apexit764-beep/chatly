@@ -140,10 +140,10 @@ function TemplateCard({
     part === 'status' ? (
     <div id="otp-template" className="scroll-mt-24 space-y-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-small min-w-0">
-              <span className="text-muted-light dark:text-muted-dark">اسم القالب: </span>
-              <code dir="ltr" className="font-semibold">{settings.templateName}</code>
-            </p>
+            <div className="min-w-0">
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">اسم القالب</p>
+              <code dir="ltr" className="block text-small font-semibold mt-0.5">{settings.templateName}</code>
+            </div>
             <Pill className={cn(tone, 'inline-flex items-center gap-1')}>
               {TEMPLATE_LABEL[s]}
               <InfoTip className="text-current hover:text-current">
