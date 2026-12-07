@@ -125,28 +125,20 @@ function TemplateCard({
   canConfigure,
   onResubmit,
   senderName,
-  codeLength,
-  codeType,
 }: {
   settings: OtpSettings;
   canConfigure: boolean;
   onResubmit: () => void;
   senderName: string;
-  codeLength: number;
-  codeType: OtpSettings['codeType'];
 }): JSX.Element {
   const s = settings.templateStatus;
   const tone =
     s === 'approved' ? 'bg-success/15 text-success' : s === 'rejected' ? 'bg-danger/10 text-danger' : s === 'pending' ? 'bg-warning/15 text-warning' : 'bg-muted-light/15 text-muted-light dark:text-muted-dark';
-  const sample = (codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, codeLength);
   return (
-    <div id="otp-template" className="scroll-mt-24 rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5">
-      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-6 items-start">
-        <div className="space-y-3">
+    <div id="otp-template" className="scroll-mt-24 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div>
-              <b className="text-body">قالب رسالة التحقق</b>
-              <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">
+              <p className="text-small text-muted-light dark:text-muted-dark">
                 {s === 'none' && 'يُجهَّز تلقائيًا ويُرسل إلى Meta للمراجعة عند اختيار رقم الإرسال وحفظ الإعدادات.'}
                 {s === 'pending' && settings.templateSubmittedAt && `أُرسل إلى Meta للمراجعة في ${formatDate(settings.templateSubmittedAt)} · ${formatTime(settings.templateSubmittedAt)}`}
                 {s === 'approved' && settings.templateApprovedAt && `اعتمدته Meta في ${formatDate(settings.templateApprovedAt)} — الإرسال الفعلي متاح.`}
@@ -188,20 +180,31 @@ function TemplateCard({
             </div>
           </dl>
           <p className="text-[12px] text-muted-light dark:text-muted-dark">
-            المعاينة توضّح شكل الرسالة على جوال المستخدم. رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
+            رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
           </p>
-        </div>
-
-        <PhonePreview sender={senderName} code={sample} />
-      </div>
     </div>
   );
 }
 
-/** A phone showing the verification message as the end user receives it on WhatsApp. */
-function PhonePreview({ sender, code }: { sender: string; code: string }): JSX.Element {
+function SettingsSection({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc: string; children: React.ReactNode }): JSX.Element {
   return (
-    <div className="mx-auto md:mx-0 w-[270px] flex-none rounded-[2.6rem] bg-slate-900 p-[10px] shadow-xl ring-1 ring-black/10" aria-label="معاينة الرسالة على واتساب">
+    <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5">
+      <div className="flex items-start gap-3 mb-4">
+        <span className="h-9 w-9 flex-none rounded-lg bg-primary/10 text-primary flex items-center justify-center">{icon}</span>
+        <div className="min-w-0">
+          <h3 className="text-body font-bold">{title}</h3>
+          <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">{desc}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A phone showing the verification message as the end user receives it on WhatsApp. */
+function PhonePreview({ sender, code, ttlMin }: { sender: string; code: string; ttlMin: number }): JSX.Element {
+  return (
+    <div className="mx-auto w-[270px] flex-none rounded-[2.6rem] bg-slate-900 p-[10px] shadow-xl ring-1 ring-black/10" aria-label="معاينة الرسالة على واتساب">
       <div className="relative overflow-hidden rounded-[2.05rem] bg-[#EFEAE2] dark:bg-[#0B141A] h-[520px] flex flex-col">
         <span aria-hidden className="absolute top-2 left-1/2 -translate-x-1/2 h-5 w-24 rounded-full bg-slate-900 z-10" />
         <div className="bg-[#008069] dark:bg-[#202C33] text-white">
@@ -240,6 +243,7 @@ function PhonePreview({ sender, code }: { sender: string; code: string }): JSX.E
             <div className="relative max-w-[215px] rounded-[10px] rounded-ss-[3px] bg-white dark:bg-[#202C33] shadow-[0_1px_1px_rgba(0,0,0,0.1)] overflow-hidden">
               <div className="px-2.5 pt-2 pb-1 text-[12.5px] leading-relaxed text-slate-900 dark:text-slate-100">
                 <b dir="ltr">{code}</b> هو رمز التحقق الخاص بك. للحفاظ على أمانك، لا تشارك هذا الرمز.
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-1">تنتهي صلاحية هذا الرمز خلال {ttlMin} {ttlMin <= 10 && ttlMin > 2 ? 'دقائق' : 'دقيقة'}.</span>
                 <span dir="ltr" className="block text-end text-[10px] text-slate-400 mt-0.5">9:41</span>
               </div>
               <div className="border-t border-slate-100 dark:border-white/10 py-2 text-center text-[12.5px] font-semibold text-[#027EB5] dark:text-[#53BDEB] flex items-center justify-center gap-1.5">
@@ -634,109 +638,130 @@ export default function Developers(): JSX.Element {
 
         {/* ── إعدادات OTP ────────────────────────────────────────────── */}
         {tab === 'settings' && (
-          <div className="px-5 pb-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Select
-                label="رقم الإرسال"
-                value={form.senderChannelId ?? ''}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, senderChannelId: e.target.value || null })}
-                tip="الرقم الذي تصل منه رسائل التحقق لمستخدميك."
-              >
-                <option value="">اختر رقماً مربوطاً</option>
-                {waChannels.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} — {c.identifier}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                label="طول الرمز"
-                value={String(form.codeLength)}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, codeLength: Number(e.target.value) })}
-              >
-                {[4, 5, 6, 7, 8].map((n) => (
-                  <option key={n} value={n}>
-                    {n} خانات
-                  </option>
-                ))}
-              </Select>
-              <Select
-                label="نوع الرمز"
-                value={form.codeType}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, codeType: e.target.value as OtpSettings['codeType'] })}
-              >
-                <option value="numeric">أرقام فقط</option>
-                <option value="alphanumeric">أرقام وحروف</option>
-              </Select>
-              <Input
-                label="مدة صلاحية الرمز (دقائق)"
-                type="number"
-                min={1}
-                max={60}
-                value={Math.round(form.ttlSeconds / 60)}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, ttlSeconds: Math.max(1, Number(e.target.value)) * 60 })}
-                tip="بعدها ينتهي الرمز ويطلب المستخدم رمزًا جديدًا."
-              />
-              <Input
-                label="أقصى عدد محاولات"
-                type="number"
-                min={1}
-                max={10}
-                value={form.maxAttempts}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, maxAttempts: Number(e.target.value) })}
-                tip="بعدها يُلغى الرمز ويطلب المستخدم رمزًا جديدًا."
-              />
-              <Input
-                label="أقل مدة بين طلبين لنفس الرقم (ثوانٍ)"
-                type="number"
-                min={0}
-                max={600}
-                value={form.cooldownSeconds}
-                disabled={!canConfigure}
-                onChange={(e) => setForm({ ...form, cooldownSeconds: Number(e.target.value) })}
-                tip="تمنع إرسال رموز متكررة لنفس الرقم في وقت قصير."
-              />
-            </div>
-            <TemplateCard
-              settings={settings}
-              canConfigure={canConfigure}
-              senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
-              codeLength={form.codeLength}
-              codeType={form.codeType}
-              onResubmit={() => {
-                resubmitTemplate();
-                setForm((f) => ({ ...f, templateStatus: 'pending' }));
-                showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
-              }}
-            />
-            {canConfigure ? (
-              <div className="flex justify-end">
-                <Button
-                  className="text-white"
-                  onClick={() => {
-                    if (!form.senderChannelId) return showToast('اختر رقم الإرسال أولاً', 'error');
-                    const firstSubmit = settings.templateStatus === 'none';
-                    saveSettings(form);
-                    setForm(useDeveloperStore.getState().settings);
-                    showToast(
-                      firstSubmit ? 'تم الحفظ وإرسال قالب رسالة التحقق لـ Meta للمراجعة' : 'تم حفظ إعدادات OTP',
-                      'success',
-                    );
-                  }}
-                >
-                  <Check className="h-4 w-4" /> حفظ الإعدادات
-                </Button>
+          <div className="px-5 pb-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+              <div className="space-y-4 min-w-0">
+                <SettingsSection icon={<Smartphone className="h-4 w-4" />} title="رقم الإرسال" desc="رقم واتساب الذي تصل منه رسائل التحقق لمستخدميك.">
+                    <Select
+                      aria-label="رقم الإرسال"
+                      value={form.senderChannelId ?? ''}
+                      disabled={!canConfigure}
+                      onChange={(e) => setForm({ ...form, senderChannelId: e.target.value || null })}
+                      tip="الرقم الذي تصل منه رسائل التحقق لمستخدميك."
+                    >
+                      <option value="">اختر رقماً مربوطاً</option>
+                      {waChannels.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} — {c.identifier}
+                        </option>
+                      ))}
+                    </Select>
+                </SettingsSection>
+                <SettingsSection icon={<KeyRound className="h-4 w-4" />} title="شكل الرمز" desc="عدد خانات الرمز ونوعه كما يظهر في الرسالة.">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Select
+                        label="طول الرمز"
+                        value={String(form.codeLength)}
+                        disabled={!canConfigure}
+                        onChange={(e) => setForm({ ...form, codeLength: Number(e.target.value) })}
+                      >
+                        {[4, 5, 6, 7, 8].map((n) => (
+                          <option key={n} value={n}>
+                            {n} خانات
+                          </option>
+                        ))}
+                      </Select>
+                      <Select
+                        label="نوع الرمز"
+                        value={form.codeType}
+                        disabled={!canConfigure}
+                        onChange={(e) => setForm({ ...form, codeType: e.target.value as OtpSettings['codeType'] })}
+                      >
+                        <option value="numeric">أرقام فقط</option>
+                        <option value="alphanumeric">أرقام وحروف</option>
+                      </Select>
+                  </div>
+                </SettingsSection>
+                <SettingsSection icon={<ShieldCheck className="h-4 w-4" />} title="الأمان" desc="متى ينتهي الرمز، وكم مرة يُسمح بالمحاولة، والمدة بين طلبين لنفس الرقم.">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <Input
+                        label="مدة الصلاحية (دقائق)"
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={Math.round(form.ttlSeconds / 60)}
+                        disabled={!canConfigure}
+                        onChange={(e) => setForm({ ...form, ttlSeconds: Math.max(1, Number(e.target.value)) * 60 })}
+                        tip="بعدها ينتهي الرمز ويطلب المستخدم رمزًا جديدًا."
+                      />
+                      <Input
+                        label="أقصى عدد محاولات"
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={form.maxAttempts}
+                        disabled={!canConfigure}
+                        onChange={(e) => setForm({ ...form, maxAttempts: Number(e.target.value) })}
+                        tip="بعدها يُلغى الرمز ويطلب المستخدم رمزًا جديدًا."
+                      />
+                      <Input
+                        label="بين طلبين (ثوانٍ)"
+                        type="number"
+                        min={0}
+                        max={600}
+                        value={form.cooldownSeconds}
+                        disabled={!canConfigure}
+                        onChange={(e) => setForm({ ...form, cooldownSeconds: Number(e.target.value) })}
+                        tip="تمنع إرسال رموز متكررة لنفس الرقم في وقت قصير."
+                      />
+                  </div>
+                </SettingsSection>
+                <SettingsSection icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
+                  <TemplateCard
+                    settings={settings}
+                    canConfigure={canConfigure}
+                    senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                    onResubmit={() => {
+                      resubmitTemplate();
+                      setForm((f) => ({ ...f, templateStatus: 'pending' }));
+                      showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
+                    }}
+                  />
+                </SettingsSection>
+                {canConfigure ? (
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      className="text-white"
+                      onClick={() => {
+                        if (!form.senderChannelId) return showToast('اختر رقم الإرسال أولاً', 'error');
+                        const firstSubmit = settings.templateStatus === 'none';
+                        saveSettings(form);
+                        setForm(useDeveloperStore.getState().settings);
+                        showToast(
+                          firstSubmit ? 'تم الحفظ وإرسال قالب رسالة التحقق لـ Meta للمراجعة' : 'تم حفظ إعدادات OTP',
+                          'success',
+                        );
+                      }}
+                    >
+                      <Check className="h-4 w-4" /> حفظ الإعدادات
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-small text-muted-light dark:text-muted-dark">
+                    ليس لديك صلاحية تعديل الإعدادات.
+                  </p>
+                )}
               </div>
-            ) : (
-              <p className="text-small text-muted-light dark:text-muted-dark">
-                ليس لديك صلاحية تعديل الإعدادات.
-              </p>
-            )}
+              <aside className="lg:sticky lg:top-4 space-y-3">
+                <p className="text-small font-semibold text-center">معاينة على جوال المستخدم</p>
+                <PhonePreview
+                  sender={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                  code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
+                  ttlMin={Math.round(form.ttlSeconds / 60)}
+                />
+                <p className="text-[12px] text-muted-light dark:text-muted-dark text-center">تتغير المعاينة مباشرة مع الإعدادات.</p>
+              </aside>
+            </div>
           </div>
         )}
 
