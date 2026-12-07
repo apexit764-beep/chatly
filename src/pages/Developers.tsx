@@ -22,7 +22,7 @@ import {
   Webhook,
   XCircle,
 } from 'lucide-react';
-import { Button, Card, Input, Modal, Select, StatCard, useConfirm } from '@components/ui';
+import { Button, Card, InfoTip, Input, Modal, Select, StatCard, useConfirm } from '@components/ui';
 import { ApiDocs } from '@/components/developers/ApiDocs';
 import {
   SCOPE_LABEL,
@@ -62,7 +62,7 @@ const TEMPLATE_LABEL: Record<OtpSettings['templateStatus'], string> = {
   rejected: 'مرفوض',
 };
 
-function Pill({ className, children }: { className: string; children: string }): JSX.Element {
+function Pill({ className, children }: { className: string; children: React.ReactNode }): JSX.Element {
   return (
     <span className={cn('inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap', className)}>
       {children}
@@ -139,20 +139,20 @@ function TemplateCard({
   return (
     part === 'status' ? (
     <div id="otp-template" className="scroll-mt-24 space-y-3">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="min-w-0 space-y-1">
-              <p className="text-small">
-                <span className="text-muted-light dark:text-muted-dark">اسم القالب: </span>
-                <code dir="ltr" className="font-semibold">{settings.templateName}</code>
-              </p>
-              <p className="text-[12px] text-muted-light dark:text-muted-dark">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-small min-w-0">
+              <span className="text-muted-light dark:text-muted-dark">اسم القالب: </span>
+              <code dir="ltr" className="font-semibold">{settings.templateName}</code>
+            </p>
+            <Pill className={cn(tone, 'inline-flex items-center gap-1')}>
+              {TEMPLATE_LABEL[s]}
+              <InfoTip className="text-current hover:text-current">
                 {s === 'none' && 'يُجهَّز تلقائيًا ويُرسل إلى Meta للمراجعة عند اختيار رقم الإرسال وحفظ الإعدادات.'}
                 {s === 'pending' && settings.templateSubmittedAt && `أُرسل إلى Meta للمراجعة في ${formatDate(settings.templateSubmittedAt)} · ${formatTime(settings.templateSubmittedAt)}`}
                 {s === 'approved' && settings.templateApprovedAt && `اعتمدته Meta في ${formatDate(settings.templateApprovedAt)} — الإرسال الفعلي متاح.`}
                 {s === 'rejected' && 'رفضت Meta القالب، ولن يعمل الإرسال الفعلي حتى يُعتمد.'}
-              </p>
-            </div>
-            <Pill className={tone}>{TEMPLATE_LABEL[s]}</Pill>
+              </InfoTip>
+            </Pill>
           </div>
 
           {s === 'rejected' && (
