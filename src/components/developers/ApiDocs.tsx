@@ -596,7 +596,7 @@ export function ApiDocs({ ttlSeconds, codeLength, codeType, maxAttempts, cooldow
             {[
               ['صلاحية الرمز', `${ttlMin} دقائق`],
               ['المحاولات لكل رمز', `${maxAttempts}`],
-              ['بين طلبين لنفس الرقم', `${cooldownSeconds} ثانية`],
+              ['المدة بين طلبين لنفس الرقم', `${cooldownSeconds} ثانية`],
               ['الحصة الشهرية', quota === -1 ? 'غير محدودة' : `${quota.toLocaleString('en-US')} رسالة`],
             ].map(([k, v]) => (
               <div key={k} className="rounded-xl border border-border-light dark:border-border-dark p-4">

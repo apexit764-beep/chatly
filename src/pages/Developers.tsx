@@ -685,7 +685,7 @@ export default function Developers(): JSX.Element {
                         tip="بعدها يُلغى الرمز ويطلب المستخدم رمزًا جديدًا."
                       />
                       <Input
-                        label="بين طلبين (ثوانٍ)"
+                        label="المدة بين طلبين (ثوانٍ)"
                         type="number"
                         min={0}
                         max={600}
