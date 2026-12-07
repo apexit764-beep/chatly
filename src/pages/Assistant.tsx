@@ -83,17 +83,9 @@ export default function Assistant(): JSX.Element {
                             type="button"
                             onClick={() => chat.open(s.id)}
                             aria-current={on ? 'true' : undefined}
-                            className={cn('relative flex w-full gap-3 px-4 py-3 text-start transition-colors', on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark')}
+                            className={cn('relative flex w-full px-4 py-3 text-start transition-colors', on ? 'bg-primary/10' : 'hover:bg-bg-light dark:hover:bg-bg-dark')}
                           >
                             {on && <span className="absolute inset-y-0 start-0 w-[3px] bg-primary" />}
-                            <span
-                              className={cn(
-                                'flex h-9 w-9 flex-none items-center justify-center rounded-full',
-                                on ? 'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white' : 'bg-violet-500/10 text-violet-500',
-                              )}
-                            >
-                              <Sparkles className="h-4 w-4" />
-                            </span>
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center justify-between gap-2">
                                 <span className={cn('truncate text-[13.5px] font-bold', on && 'text-primary')}>{s.title}</span>
