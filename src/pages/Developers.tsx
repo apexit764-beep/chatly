@@ -125,16 +125,19 @@ function TemplateCard({
   canConfigure,
   onResubmit,
   senderName,
+  part,
 }: {
   settings: OtpSettings;
   canConfigure: boolean;
   onResubmit: () => void;
   senderName: string;
+  part: 'status' | 'details';
 }): JSX.Element {
   const s = settings.templateStatus;
   const tone =
     s === 'approved' ? 'bg-success/15 text-success' : s === 'rejected' ? 'bg-danger/10 text-danger' : s === 'pending' ? 'bg-warning/15 text-warning' : 'bg-muted-light/15 text-muted-light dark:text-muted-dark';
   return (
+    part === 'status' ? (
     <div id="otp-template" className="scroll-mt-24 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div>
@@ -160,7 +163,9 @@ function TemplateCard({
               )}
             </div>
           )}
-
+    </div>
+    ) : (
+    <div className="space-y-3">
           <dl className="rounded-xl bg-bg-light dark:bg-bg-dark divide-y divide-border-light dark:divide-border-dark text-small">
             <div className="flex justify-between gap-3 px-3 py-2.5">
               <dt className="text-muted-light dark:text-muted-dark">اسم القالب</dt>
@@ -183,6 +188,7 @@ function TemplateCard({
             رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
           </p>
     </div>
+    )
   );
 }
 
@@ -639,7 +645,7 @@ export default function Developers(): JSX.Element {
         {/* ── إعدادات OTP ────────────────────────────────────────────── */}
         {tab === 'settings' && (
           <div className="px-5 pb-5">
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-6 items-start">
               <div className="space-y-4 min-w-0">
                 <SettingsSection icon={<Smartphone className="h-4 w-4" />} title="رقم الإرسال" desc="رقم واتساب الذي تصل منه رسائل التحقق لمستخدميك.">
                     <Select
@@ -716,18 +722,6 @@ export default function Developers(): JSX.Element {
                       />
                   </div>
                 </SettingsSection>
-                <SettingsSection icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
-                  <TemplateCard
-                    settings={settings}
-                    canConfigure={canConfigure}
-                    senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
-                    onResubmit={() => {
-                      resubmitTemplate();
-                      setForm((f) => ({ ...f, templateStatus: 'pending' }));
-                      showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
-                    }}
-                  />
-                </SettingsSection>
                 {canConfigure ? (
                   <div className="flex justify-end pt-1">
                     <Button
@@ -752,14 +746,41 @@ export default function Developers(): JSX.Element {
                   </p>
                 )}
               </div>
-              <aside className="lg:sticky lg:top-4 space-y-3">
-                <p className="text-small font-semibold text-center">معاينة على جوال المستخدم</p>
-                <PhonePreview
-                  sender={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
-                  code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
-                  ttlMin={Math.round(form.ttlSeconds / 60)}
-                />
-                <p className="text-[12px] text-muted-light dark:text-muted-dark text-center">تتغير المعاينة مباشرة مع الإعدادات.</p>
+              <aside>
+                <SettingsSection icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
+                  <div className="space-y-4">
+                    <TemplateCard
+                      part="status"
+                      settings={settings}
+                      canConfigure={canConfigure}
+                      senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                      onResubmit={() => {
+                        resubmitTemplate();
+                        setForm((f) => ({ ...f, templateStatus: 'pending' }));
+                        showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
+                      }}
+                    />
+                    <div className="rounded-xl bg-bg-light dark:bg-bg-dark py-5">
+                      <PhonePreview
+                        sender={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                        code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
+                        ttlMin={Math.round(form.ttlSeconds / 60)}
+                      />
+                      <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3">معاينة على جوال المستخدم — تتغير مباشرة مع الإعدادات.</p>
+                    </div>
+                    <TemplateCard
+                      part="details"
+                      settings={settings}
+                      canConfigure={canConfigure}
+                      senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+                      onResubmit={() => {
+                        resubmitTemplate();
+                        setForm((f) => ({ ...f, templateStatus: 'pending' }));
+                        showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
+                      }}
+                    />
+                  </div>
+                </SettingsSection>
               </aside>
             </div>
           </div>
