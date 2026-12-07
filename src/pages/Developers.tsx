@@ -140,8 +140,12 @@ function TemplateCard({
     part === 'status' ? (
     <div id="otp-template" className="scroll-mt-24 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div>
-              <p className="text-small text-muted-light dark:text-muted-dark">
+            <div className="min-w-0 space-y-1">
+              <p className="text-small">
+                <span className="text-muted-light dark:text-muted-dark">اسم القالب: </span>
+                <code dir="ltr" className="font-semibold">{settings.templateName}</code>
+              </p>
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">
                 {s === 'none' && 'يُجهَّز تلقائيًا ويُرسل إلى Meta للمراجعة عند اختيار رقم الإرسال وحفظ الإعدادات.'}
                 {s === 'pending' && settings.templateSubmittedAt && `أُرسل إلى Meta للمراجعة في ${formatDate(settings.templateSubmittedAt)} · ${formatTime(settings.templateSubmittedAt)}`}
                 {s === 'approved' && settings.templateApprovedAt && `اعتمدته Meta في ${formatDate(settings.templateApprovedAt)} — الإرسال الفعلي متاح.`}
@@ -166,24 +170,6 @@ function TemplateCard({
     </div>
     ) : (
     <div className="space-y-3">
-          <dl className="rounded-xl bg-bg-light dark:bg-bg-dark divide-y divide-border-light dark:divide-border-dark text-small">
-            <div className="flex justify-between gap-3 px-3 py-2.5">
-              <dt className="text-muted-light dark:text-muted-dark">اسم القالب</dt>
-              <dd><code dir="ltr">{settings.templateName}</code></dd>
-            </div>
-            <div className="flex justify-between gap-3 px-3 py-2.5">
-              <dt className="text-muted-light dark:text-muted-dark">الفئة</dt>
-              <dd>Authentication</dd>
-            </div>
-            <div className="flex justify-between gap-3 px-3 py-2.5">
-              <dt className="text-muted-light dark:text-muted-dark">يُرسل من</dt>
-              <dd>{senderName}</dd>
-            </div>
-            <div className="flex justify-between gap-3 px-3 py-2.5">
-              <dt className="text-muted-light dark:text-muted-dark">الزر</dt>
-              <dd>نسخ الرمز (Copy code)</dd>
-            </div>
-          </dl>
           <p className="text-[12px] text-muted-light dark:text-muted-dark">
             رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
           </p>
