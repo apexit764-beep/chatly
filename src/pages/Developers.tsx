@@ -4,7 +4,10 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  BadgeCheck,
+  ChevronRight,
   Copy,
+  Mic,
   FileCode2,
   Gauge,
   KeyRound,
@@ -14,6 +17,7 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
+  Store,
   Terminal,
   Webhook,
   XCircle,
@@ -120,55 +124,138 @@ function TemplateCard({
   settings,
   canConfigure,
   onResubmit,
+  senderName,
+  codeLength,
+  codeType,
 }: {
   settings: OtpSettings;
   canConfigure: boolean;
   onResubmit: () => void;
+  senderName: string;
+  codeLength: number;
+  codeType: OtpSettings['codeType'];
 }): JSX.Element {
   const s = settings.templateStatus;
   const tone =
     s === 'approved' ? 'bg-success/15 text-success' : s === 'rejected' ? 'bg-danger/10 text-danger' : s === 'pending' ? 'bg-warning/15 text-warning' : 'bg-muted-light/15 text-muted-light dark:text-muted-dark';
+  const sample = (codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, codeLength);
   return (
-    <div id="otp-template" className="scroll-mt-24 rounded-card border border-border-light dark:border-border-dark p-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <b className="text-body">قالب رسالة التحقق</b>
-          <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">
-            {s === 'none' && 'يُجهَّز تلقائيًا ويُرسل لـ Meta للمراجعة عند اختيار رقم الإرسال وحفظ الإعدادات.'}
-            {s === 'pending' && settings.templateSubmittedAt && `أُرسل لـ Meta للمراجعة في ${formatDate(settings.templateSubmittedAt)} · ${formatTime(settings.templateSubmittedAt)}`}
-            {s === 'approved' && settings.templateApprovedAt && `اعتمدته Meta في ${formatDate(settings.templateApprovedAt)} — الإرسال الفعلي متاح.`}
-            {s === 'rejected' && 'رفضت Meta القالب، ولن يعمل الإرسال الفعلي حتى يُعتمد.'}
-          </p>
-        </div>
-        <Pill className={tone}>{TEMPLATE_LABEL[s]}</Pill>
-      </div>
+    <div id="otp-template" className="scroll-mt-24 rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-6 items-start">
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <b className="text-body">قالب رسالة التحقق</b>
+              <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">
+                {s === 'none' && 'يُجهَّز تلقائيًا ويُرسل إلى Meta للمراجعة عند اختيار رقم الإرسال وحفظ الإعدادات.'}
+                {s === 'pending' && settings.templateSubmittedAt && `أُرسل إلى Meta للمراجعة في ${formatDate(settings.templateSubmittedAt)} · ${formatTime(settings.templateSubmittedAt)}`}
+                {s === 'approved' && settings.templateApprovedAt && `اعتمدته Meta في ${formatDate(settings.templateApprovedAt)} — الإرسال الفعلي متاح.`}
+                {s === 'rejected' && 'رفضت Meta القالب، ولن يعمل الإرسال الفعلي حتى يُعتمد.'}
+              </p>
+            </div>
+            <Pill className={tone}>{TEMPLATE_LABEL[s]}</Pill>
+          </div>
 
-      {s === 'rejected' && (
-        <div className="mt-3 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2.5 text-small flex items-start justify-between gap-3 flex-wrap">
-          <span>
-            <b>سبب الرفض:</b> {settings.templateRejectReason ?? 'لم تحدد Meta سببًا.'}
-          </span>
-          {canConfigure && (
-            <Button size="sm" className="text-white" onClick={onResubmit}>
-              <RefreshCw className="h-3.5 w-3.5" /> إعادة الإرسال للمراجعة
-            </Button>
+          {s === 'rejected' && (
+            <div className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2.5 text-small flex items-start justify-between gap-3 flex-wrap">
+              <span>
+                <b>سبب الرفض:</b> {settings.templateRejectReason ?? 'لم تحدد Meta سببًا.'}
+              </span>
+              {canConfigure && (
+                <Button size="sm" className="text-white" onClick={onResubmit}>
+                  <RefreshCw className="h-3.5 w-3.5" /> إعادة الإرسال للمراجعة
+                </Button>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      <div className="mt-4 rounded-xl bg-[#ECE5DD] dark:bg-[#0B141A] p-4">
-        <div className="max-w-xs rounded-lg bg-white dark:bg-[#1F2C34] shadow-sm px-3 py-2 text-small leading-relaxed">
-          <p>
-            <b dir="ltr">482913</b> هو رمز التحقق الخاص بك. للحفاظ على أمانك، لا تشارك هذا الرمز.
+          <dl className="rounded-xl bg-bg-light dark:bg-bg-dark divide-y divide-border-light dark:divide-border-dark text-small">
+            <div className="flex justify-between gap-3 px-3 py-2.5">
+              <dt className="text-muted-light dark:text-muted-dark">اسم القالب</dt>
+              <dd><code dir="ltr">{settings.templateName}</code></dd>
+            </div>
+            <div className="flex justify-between gap-3 px-3 py-2.5">
+              <dt className="text-muted-light dark:text-muted-dark">الفئة</dt>
+              <dd>Authentication</dd>
+            </div>
+            <div className="flex justify-between gap-3 px-3 py-2.5">
+              <dt className="text-muted-light dark:text-muted-dark">يُرسل من</dt>
+              <dd>{senderName}</dd>
+            </div>
+            <div className="flex justify-between gap-3 px-3 py-2.5">
+              <dt className="text-muted-light dark:text-muted-dark">الزر</dt>
+              <dd>نسخ الرمز (Copy code)</dd>
+            </div>
+          </dl>
+          <p className="text-[12px] text-muted-light dark:text-muted-dark">
+            المعاينة توضّح شكل الرسالة على جوال المستخدم. رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
           </p>
-          <div className="mt-2 pt-2 border-t border-border-light dark:border-border-dark text-center text-[#027EB5] font-semibold inline-flex w-full items-center justify-center gap-1.5">
-            <Copy className="h-3.5 w-3.5" /> نسخ الرمز
+        </div>
+
+        <PhonePreview sender={senderName} code={sample} />
+      </div>
+    </div>
+  );
+}
+
+/** A phone showing the verification message as the end user receives it on WhatsApp. */
+function PhonePreview({ sender, code }: { sender: string; code: string }): JSX.Element {
+  return (
+    <div className="mx-auto md:mx-0 w-[270px] flex-none rounded-[2.6rem] bg-slate-900 p-[10px] shadow-xl ring-1 ring-black/10" aria-label="معاينة الرسالة على واتساب">
+      <div className="relative overflow-hidden rounded-[2.05rem] bg-[#EFEAE2] dark:bg-[#0B141A] h-[520px] flex flex-col">
+        <span aria-hidden className="absolute top-2 left-1/2 -translate-x-1/2 h-5 w-24 rounded-full bg-slate-900 z-10" />
+        <div className="bg-[#008069] dark:bg-[#202C33] text-white">
+          <div dir="ltr" className="flex justify-between px-6 pt-2.5 pb-1 text-[11px] font-semibold">
+            <span>9:41</span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-3 rounded-[2px] border border-white/80" />
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5 px-3 pb-2.5 pt-1">
+            <ChevronRight className="h-5 w-5 opacity-90" />
+            <span className="h-8 w-8 rounded-full bg-white/25 flex items-center justify-center"><Store className="h-4 w-4" /></span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[13px] font-semibold truncate flex items-center gap-1" style={{ color: '#fff' }}>
+                {sender}
+                <BadgeCheck className="h-3.5 w-3.5 text-[#25D366] fill-white" />
+              </p>
+              <p className="text-[10.5px] opacity-80" style={{ color: '#fff' }}>حساب أعمال</p>
+            </div>
           </div>
         </div>
+
+        <div
+          className="flex-1 px-3 py-3 space-y-2"
+          style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,0.045) 1px, transparent 1px)', backgroundSize: '14px 14px' }}
+        >
+          <div className="flex justify-center">
+            <span className="rounded-md bg-white/90 dark:bg-[#182229] px-2 py-0.5 text-[10.5px] text-slate-600 dark:text-slate-300 shadow-sm">اليوم</span>
+          </div>
+          <div className="flex justify-center">
+            <span className="rounded-md bg-[#FFF3C4] dark:bg-[#182229] px-2.5 py-1 text-[10px] text-slate-600 dark:text-slate-300 text-center leading-snug shadow-sm max-w-[220px]">
+              هذا حساب أعمال موثّق. الرسائل مرسلة من {sender}.
+            </span>
+          </div>
+          <div className="flex justify-start">
+            <div className="relative max-w-[215px] rounded-[10px] rounded-ss-[3px] bg-white dark:bg-[#202C33] shadow-[0_1px_1px_rgba(0,0,0,0.1)] overflow-hidden">
+              <div className="px-2.5 pt-2 pb-1 text-[12.5px] leading-relaxed text-slate-900 dark:text-slate-100">
+                <b dir="ltr">{code}</b> هو رمز التحقق الخاص بك. للحفاظ على أمانك، لا تشارك هذا الرمز.
+                <span dir="ltr" className="block text-end text-[10px] text-slate-400 mt-0.5">9:41</span>
+              </div>
+              <div className="border-t border-slate-100 dark:border-white/10 py-2 text-center text-[12.5px] font-semibold text-[#027EB5] dark:text-[#53BDEB] flex items-center justify-center gap-1.5">
+                <Copy className="h-3.5 w-3.5" /> نسخ الرمز
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 px-2 py-2 bg-[#F0F2F5] dark:bg-[#202C33]">
+          <div className="flex-1 h-8 rounded-full bg-white dark:bg-[#2A3942] px-3 flex items-center text-[11.5px] text-slate-400">مراسلة</div>
+          <span className="h-8 w-8 rounded-full bg-[#00A884] flex items-center justify-center text-white">
+            <Mic className="h-4 w-4" />
+          </span>
+        </div>
       </div>
-      <p className="text-[12px] text-muted-light dark:text-muted-dark mt-2">
-        يظهر في حساب واتساب باسم <code dir="ltr">{settings.templateName}</code>. رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
-      </p>
     </div>
   );
 }
@@ -618,6 +705,9 @@ export default function Developers(): JSX.Element {
             <TemplateCard
               settings={settings}
               canConfigure={canConfigure}
+              senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
+              codeLength={form.codeLength}
+              codeType={form.codeType}
               onResubmit={() => {
                 resubmitTemplate();
                 setForm((f) => ({ ...f, templateStatus: 'pending' }));
