@@ -124,20 +124,15 @@ function TemplateCard({
   settings,
   canConfigure,
   onResubmit,
-  senderName,
-  part,
 }: {
   settings: OtpSettings;
   canConfigure: boolean;
   onResubmit: () => void;
-  senderName: string;
-  part: 'status' | 'details';
 }): JSX.Element {
   const s = settings.templateStatus;
   const tone =
     s === 'approved' ? 'bg-success/15 text-success' : s === 'rejected' ? 'bg-danger/10 text-danger' : s === 'pending' ? 'bg-warning/15 text-warning' : 'bg-muted-light/15 text-muted-light dark:text-muted-dark';
   return (
-    part === 'status' ? (
     <div id="otp-template" className="scroll-mt-24 space-y-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="min-w-0">
@@ -168,13 +163,6 @@ function TemplateCard({
             </div>
           )}
     </div>
-    ) : (
-    <div className="space-y-3">
-          <p className="text-[12px] text-muted-light dark:text-muted-dark">
-            رسوم Meta على رسائل التحقق تُحتسب على حساب واتساب للأعمال الخاص بك.
-          </p>
-    </div>
-    )
   );
 }
 
@@ -736,10 +724,8 @@ export default function Developers(): JSX.Element {
                 <SettingsSection icon={<FileCode2 className="h-4 w-4" />} title="قالب رسالة التحقق" desc="يُنشئه Qhub على حسابك في واتساب، ويُرسل إلى Meta للاعتماد.">
                   <div className="space-y-4">
                     <TemplateCard
-                      part="status"
                       settings={settings}
                       canConfigure={canConfigure}
-                      senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
                       onResubmit={() => {
                         resubmitTemplate();
                         setForm((f) => ({ ...f, templateStatus: 'pending' }));
@@ -752,19 +738,7 @@ export default function Developers(): JSX.Element {
                         code={(form.codeType === 'numeric' ? '48291375' : 'A7K2Q9XB').slice(0, form.codeLength)}
                         ttlMin={Math.round(form.ttlSeconds / 60)}
                       />
-                      <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3">معاينة على جوال المستخدم — تتغير مباشرة مع الإعدادات.</p>
                     </div>
-                    <TemplateCard
-                      part="details"
-                      settings={settings}
-                      canConfigure={canConfigure}
-                      senderName={waChannels.find((c) => c.id === form.senderChannelId)?.name ?? waChannels[0]?.name ?? 'حسابك'}
-                      onResubmit={() => {
-                        resubmitTemplate();
-                        setForm((f) => ({ ...f, templateStatus: 'pending' }));
-                        showToast('تم إرسال القالب لـ Meta للمراجعة', 'success');
-                      }}
-                    />
                   </div>
                 </SettingsSection>
               </aside>
