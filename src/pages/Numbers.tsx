@@ -338,14 +338,15 @@ function MyNumbers({
   );
 }
 
-function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }): JSX.Element {
+function IconAction({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: React.ReactNode; disabled?: boolean }): JSX.Element {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       title={label}
       aria-label={label}
-      className="h-9 w-9 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors"
+      className="h-9 w-9 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-light disabled:hover:border-border-light disabled:hover:bg-transparent"
     >
       {children}
     </button>
@@ -1043,11 +1044,14 @@ function Logs({ canUse, onRedial }: { canUse: boolean; onRedial: (from: string, 
                     <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(l.at)}</td>
                     {canUse && (
                       <td className="px-3 py-1.5 whitespace-nowrap">
-                        {l.kind.startsWith('sms') ? (
-                          <IconAction label="الرد برسالة" onClick={() => onRedial(l.numberId, l.peer, 'sms')}><MessageSquare className="h-4 w-4" /></IconAction>
-                        ) : (
-                          <IconAction label="إعادة الاتصال" onClick={() => onRedial(l.numberId, l.peer, 'call')}><Phone className="h-4 w-4" /></IconAction>
-                        )}
+                        <span className="inline-flex items-center gap-2">
+                          <IconAction label="اتصال" onClick={() => onRedial(l.numberId, l.peer, 'call')}><Phone className="h-4 w-4" /></IconAction>
+                          <IconAction
+                            label={numbers.find((n) => n.id === l.numberId)?.caps.includes('sms') ? 'إرسال رسالة' : 'رقمك لا يدعم الرسائل'}
+                            disabled={!numbers.find((n) => n.id === l.numberId)?.caps.includes('sms')}
+                            onClick={() => onRedial(l.numberId, l.peer, 'sms')}
+                          ><MessageSquare className="h-4 w-4" /></IconAction>
+                        </span>
                       </td>
                     )}
                   </tr>
