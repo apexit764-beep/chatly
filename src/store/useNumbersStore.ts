@@ -77,6 +77,14 @@ const CONFIGURED: NumberCountry[] = [
       { type: 'tollfree', monthlyUsd: 3, caps: ['voice', 'sms'] },
     ],
   },
+  // US and Canada sell no separate mobile type: every number is local and takes SMS.
+  {
+    code: 'CA', nameAr: 'كندا', flag: '🇨🇦', dial: '+1', docs: [], inboundPerMinUsd: 0.013,
+    offers: [
+      { type: 'local', monthlyUsd: 1.5, caps: ['voice', 'sms', 'whatsapp'] },
+      { type: 'tollfree', monthlyUsd: 3, caps: ['voice', 'sms'] },
+    ],
+  },
   {
     code: 'GB', nameAr: 'المملكة المتحدة', flag: '🇬🇧', dial: '+44', docs: ['address'], inboundPerMinUsd: 0.015,
     offers: [
@@ -86,15 +94,24 @@ const CONFIGURED: NumberCountry[] = [
   },
   {
     code: 'DE', nameAr: 'ألمانيا', flag: '🇩🇪', dial: '+49', docs: ['address', 'id'], inboundPerMinUsd: 0.015,
-    offers: [{ type: 'local', monthlyUsd: 2, caps: ['voice'] }],
+    offers: [
+      { type: 'local', monthlyUsd: 2, caps: ['voice'] },
+      { type: 'mobile', monthlyUsd: 4, caps: ['voice', 'sms', 'whatsapp'] },
+    ],
   },
   {
     code: 'AE', nameAr: 'الإمارات', flag: '🇦🇪', dial: '+971', docs: ['cr', 'address', 'id'], inboundPerMinUsd: 0.05,
-    offers: [{ type: 'tollfree', monthlyUsd: 25, caps: ['voice'] }],
+    offers: [
+      { type: 'mobile', monthlyUsd: 15, caps: ['voice', 'sms', 'whatsapp'] },
+      { type: 'tollfree', monthlyUsd: 25, caps: ['voice'] },
+    ],
   },
   {
     code: 'EG', nameAr: 'مصر', flag: '🇪🇬', dial: '+20', docs: ['cr', 'id'], inboundPerMinUsd: 0.04,
-    offers: [{ type: 'local', monthlyUsd: 8, caps: ['voice'] }],
+    offers: [
+      { type: 'local', monthlyUsd: 8, caps: ['voice'] },
+      { type: 'mobile', monthlyUsd: 6, caps: ['voice', 'sms', 'whatsapp'] },
+    ],
   },
   { code: 'SA', nameAr: 'السعودية', flag: '🇸🇦', dial: '+966', docs: ['cr', 'address', 'id'], inboundPerMinUsd: 0, offers: [] },
   { code: 'OM', nameAr: 'عُمان', flag: '🇴🇲', dial: '+968', docs: ['cr', 'address', 'id'], inboundPerMinUsd: 0, offers: [] },
@@ -105,7 +122,10 @@ const CONFIGURED: NumberCountry[] = [
  * country» model as the call prices. A configured country with no offers is one the admin turned off.
  */
 export const DEFAULT_COUNTRY_OFFER: Pick<NumberCountry, 'offers' | 'docs' | 'inboundPerMinUsd'> = {
-  offers: [{ type: 'local', monthlyUsd: 3, caps: ['voice', 'sms'] }],
+  offers: [
+    { type: 'local', monthlyUsd: 3, caps: ['voice', 'sms'] },
+    { type: 'mobile', monthlyUsd: 4, caps: ['voice', 'sms', 'whatsapp'] },
+  ],
   docs: ['address', 'id'],
   inboundPerMinUsd: 0.02,
 };
