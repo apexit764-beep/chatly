@@ -6,15 +6,19 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Download,
   FileUp,
   Globe2,
+  Mic,
   MessageSquare,
+  Pause,
   Pencil,
   Phone,
   PhoneCall,
   PhoneIncoming,
   PhoneMissed,
   PhoneOff,
+  Play,
   Plus,
   Search,
   Settings2,
@@ -27,6 +31,7 @@ import {
   DOC_LABEL,
   NUMBERS_TOPUP,
   NUMBER_COUNTRIES,
+  RECORDING,
   STATUS_LABEL,
   TYPE_HINT,
   TYPE_LABEL,
@@ -39,6 +44,7 @@ import {
   useNumbersStore,
   type DocKey,
   type NumberStatus,
+  type CommLog,
   type NumberType,
   type OwnedNumber,
 } from '@/store/useNumbersStore';
@@ -51,6 +57,7 @@ import { clientCurrency, exactLocal, moneyExact, priceLocal } from '@/utils/aiBa
 import { formatDate, formatTime } from '@/utils/format';
 import { formatMoney } from '@/utils/money';
 import { cn } from '@/utils/cn';
+import { demoRecordingWav } from '@/utils/demoRecording';
 
 type Tab = 'mine' | 'buy' | 'logs' | 'tx';
 
@@ -203,7 +210,7 @@ export default function Numbers(): JSX.Element {
             />
           )}
           {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} />}
-          {tab === 'logs' && <Logs canUse={canUse} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
+          {tab === 'logs' && <Logs canUse={canUse} canManage={canManage} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
           {tab === 'tx' && <TxList />}
         </div>
       </Card>
@@ -281,6 +288,9 @@ function MyNumbers({
               {n.caps.map((cap) => (
                 <span key={cap} className="text-[11.5px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">{CAP_LABEL[cap]}</span>
               ))}
+              {n.record && (
+                <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-danger/10 text-danger inline-flex items-center gap-1"><Mic className="h-3 w-3" /> التسجيل مفعّل</span>
+              )}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-small">
               <div>
@@ -501,21 +511,22 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
   const agents = useDataStore((s) => s.agents);
   const [agentId, setAgentId] = useState(agents[0]?.id ?? '');
   const routeOf = (): OwnedNumber['route'] => ({ kind: 'agent', id: agentId });
+  const [record, setRecord] = useState(false);
   const doBuy = (): void => {
     if (!confirm || !offer) return;
     const e164 = confirm;
     setConfirm(null);
     // Documents first: the number is reserved free and paid for once they're approved.
     if (needsDocs) {
-      const err = buy(country, type, e164, { paid: false, route: routeOf() });
+      const err = buy(country, type, e164, { paid: false, route: routeOf(), record });
       if (err) return showToast(err, 'error');
       showToast('تم حجز الرقم — ارفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل', 'success');
       return onBought(country, docState !== 'in_review');
     }
     pay(
-      { kind: 'buy', usd: offer.monthlyUsd, country, type, e164, route: routeOf() },
+      { kind: 'buy', usd: offer.monthlyUsd, country, type, e164, route: routeOf(), record },
       () => {
-        const err = buy(country, type, e164, { paid: true, route: routeOf() });
+        const err = buy(country, type, e164, { paid: true, route: routeOf(), record });
         if (err) showToast(err, 'error');
         else onBought(country, false);
       },
@@ -580,7 +591,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-small text-muted-light dark:text-muted-dark">{offer && `${moneyExact(offer.monthlyUsd)} / شهر`}</span>
-                  <Button size="sm" className="text-white" onClick={() => setConfirm(num)}>شراء</Button>
+                  <Button size="sm" className="text-white" onClick={() => { setRecord(false); setConfirm(num); }}>شراء</Button>
                 </div>
               </div>
             ))}
@@ -616,6 +627,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
             <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.</p>
+            {offer.caps.includes('voice') && <RecordToggle checked={record} onChange={setRecord} />}
           </div>
         )}
       </Modal>
@@ -691,6 +703,30 @@ function DocsModal({ country, onClose }: { country: string | null; onClose: () =
 }
 
 /* ── إعدادات الرقم ──────────────────────────────────────────────────── */
+/** «تسجيل المكالمات» with what it costs once it's on. */
+function RecordToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }): JSX.Element {
+  return (
+    <div className="rounded-xl border border-border-light dark:border-border-dark">
+      <label className="flex items-center justify-between gap-3 p-3 cursor-pointer">
+        <span>
+          <span className="block text-body font-semibold">تسجيل المكالمات</span>
+          <span className="block text-[12px] text-muted-light dark:text-muted-dark">تسجيل كل مكالمة يتم الرد عليها، الواردة والصادرة</span>
+        </span>
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-primary" />
+      </label>
+      {checked && (
+        <ul className="border-t border-border-light dark:border-border-dark px-3 py-2.5 space-y-1.5 text-[12px] text-muted-light dark:text-muted-dark list-disc ps-7">
+          <li>تكلفة التسجيل <b className="text-text-light dark:text-text-dark">{rateMoney(RECORDING.perMinUsd)} / دقيقة</b> من مدة كل مكالمة مسجّلة.</li>
+          <li>تُخصم من رصيد الاتصالات بعد كل مكالمة مع تكلفة المكالمة: المجموع = تكلفة المكالمة + تكلفة التسجيل.</li>
+          <li>المكالمات الفائتة لا تُسجَّل ولا تُحتسب.</li>
+          <li>يُحفظ التسجيل {RECORDING.retentionDays} يومًا، ثم يُحذف تلقائيًا.</li>
+          <li>يسمع الطرف الآخر في بداية المكالمة: «هذه المكالمة مسجّلة لأغراض الجودة».</li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function NumberSettings({ id, onClose }: { id: string | null; onClose: () => void }): JSX.Element {
   const n = useNumbersStore((s) => s.numbers.find((x) => x.id === id));
   const update = useNumbersStore((s) => s.update);
@@ -702,18 +738,20 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const [agentId, setAgentId] = useState('');
   const [forward, setForward] = useState('');
   const [autoRenew, setAutoRenew] = useState(true);
+  const [record, setRecord] = useState(false);
   useEffect(() => {
     if (!n) return;
     setLabel(n.label);
     setAgentId(n.route.kind === 'agent' && n.route.id ? n.route.id : agents[0]?.id ?? '');
     setForward(n.forwardTo ?? '');
     setAutoRenew(n.autoRenew);
+    setRecord(!!n.record);
   }, [n?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (): void => {
     if (!n) return;
     if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast('رقم التحويل لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx', 'error');
-    update(n.id, { label: label.trim() || n.label, route: { kind: 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew });
+    update(n.id, { label: label.trim() || n.label, route: { kind: 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew, record });
     showToast('تم حفظ إعدادات الرقم', 'success');
     onClose();
   };
@@ -748,6 +786,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
             </span>
             <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="h-5 w-5 accent-primary" />
           </label>
+          {n.caps.includes('voice') && <RecordToggle checked={record} onChange={setRecord} />}
           <div className="flex items-center justify-between gap-2 pt-2">
             <Button className="text-white" onClick={save}>حفظ</Button>
             <Button variant="ghost" className="text-danger" onClick={() => void doRelease()}>إلغاء الرقم</Button>
@@ -795,7 +834,7 @@ function Dialer({
   const rate = rateTo(toClean);
   const international = !!dest && !!fromNum && dest.code !== fromNum.country;
   const parts = smsParts(text);
-  const live = secs !== null ? Math.max(1, Math.ceil(secs / 60)) * rate.callUsd : 0;
+  const live = secs !== null ? Math.max(1, Math.ceil(secs / 60)) * (rate.callUsd + (fromNum?.record ? RECORDING.perMinUsd : 0)) : 0;
 
   const end = (): void => {
     window.clearInterval(timer.current);
@@ -862,7 +901,7 @@ function Dialer({
               {dest ? dest.nameAr : 'دولة أخرى'} · {international ? 'مكالمة دولية' : 'داخل الدولة'}
             </span>
             <span className="font-bold text-primary">
-              {mode === 'call' ? `تكلفة الدقيقة ${rateMoney(rate.callUsd)}` : `تكلفة الرسالة ${rateMoney(rate.smsUsd)}`}
+              {mode === 'call' ? `تكلفة الدقيقة ${rateMoney(rate.callUsd)}${fromNum?.record ? ` + تسجيل ${rateMoney(RECORDING.perMinUsd)}` : ''}` : `تكلفة الرسالة ${rateMoney(rate.smsUsd)}`}
             </span>
           </div>
         ) : (
@@ -1004,7 +1043,66 @@ const LOG_KIND = {
   sms_in: { label: 'SMS واردة', Icon: MessageSquare, tone: 'text-success' },
 } as const;
 
-function Logs({ canUse, onRedial }: { canUse: boolean; onRedial: (from: string, to: string, mode: 'call' | 'sms') => void }): JSX.Element {
+const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+/** Play / download a recorded call. Kept {RECORDING.retentionDays} days, then gone. */
+function RecordingCell({ log, canDownload }: { log: CommLog; canDownload: boolean }): JSX.Element {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const url = useRef<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  useEffect(
+    () => () => {
+      audio.current?.pause();
+      if (url.current) URL.revokeObjectURL(url.current);
+    },
+    [],
+  );
+  if (!log.recording || !log.durationSec) return <span className="text-muted-light dark:text-muted-dark">—</span>;
+  if (Date.now() - new Date(log.at).getTime() > RECORDING.retentionDays * 86_400_000) {
+    return <span className="text-[12px] text-muted-light dark:text-muted-dark">انتهت مدة الحفظ</span>;
+  }
+  const total = log.durationSec;
+  const src = (): string => {
+    if (!url.current) url.current = URL.createObjectURL(demoRecordingWav(total, log.id.length + total));
+    return url.current;
+  };
+  const toggle = (): void => {
+    if (!audio.current) {
+      const a = new Audio(src());
+      a.ontimeupdate = () => setPos(a.currentTime);
+      a.onended = () => { setPlaying(false); setPos(0); };
+      audio.current = a;
+    }
+    if (playing) audio.current.pause();
+    else void audio.current.play();
+    setPlaying(!playing);
+  };
+  const download = (): void => {
+    const a = document.createElement('a');
+    a.href = src();
+    a.download = `call-${log.peer.replace('+', '')}-${log.at.slice(0, 10)}.wav`;
+    a.click();
+  };
+  return (
+    <span className="inline-flex items-center gap-2">
+      <IconAction label={playing ? 'إيقاف مؤقت' : 'تشغيل التسجيل'} onClick={toggle}>
+        {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+      </IconAction>
+      <span className="w-20">
+        <span className="block h-1 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" dir="ltr">
+          <span className="block h-full bg-primary" style={{ width: `${(pos / total) * 100}%` }} />
+        </span>
+        <span className="block text-[11px] text-muted-light dark:text-muted-dark tabular-nums mt-1" dir="ltr">{mmss(pos)} / {mmss(total)}</span>
+      </span>
+      {canDownload && (
+        <IconAction label="تنزيل التسجيل" onClick={download}><Download className="h-4 w-4" /></IconAction>
+      )}
+    </span>
+  );
+}
+
+function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boolean; onRedial: (from: string, to: string, mode: 'call' | 'sms') => void }): JSX.Element {
   const logs = useNumbersStore((s) => s.logs);
   const numbers = useNumbersStore((s) => s.numbers);
   const [kind, setKind] = useState<'all' | 'call' | 'sms'>('all');
@@ -1023,7 +1121,7 @@ function Logs({ canUse, onRedial }: { canUse: boolean; onRedial: (from: string, 
           <table className="w-full text-small">
             <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
               <tr>
-                {['النوع', 'من / إلى', 'رقمك', 'المدة', 'التكلفة', 'الوقت', ...(canUse ? [''] : [])].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
+                {['النوع', 'من / إلى', 'رقمك', 'المدة', 'التكلفة', 'الوقت', 'التسجيل', ...(canUse ? [''] : [])].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -1040,8 +1138,12 @@ function Logs({ canUse, onRedial }: { canUse: boolean; onRedial: (from: string, 
                     <td className="px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={destOf(l.peer)?.code} /><Ltr>{l.peer}</Ltr></span></td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><Ltr>{numbers.find((n) => n.id === l.numberId)?.e164 ?? '—'}</Ltr></td>
                     <td className="px-3 py-2.5 tabular-nums">{dur(l.durationSec)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{l.costUsd ? rateMoney(l.costUsd) : '—'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      {l.costUsd ? rateMoney(l.costUsd) : '—'}
+                      {l.recording && <span className="block text-[11px] text-muted-light dark:text-muted-dark">شامل التسجيل {rateMoney(l.recording.costUsd)}</span>}
+                    </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(l.at)}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap"><RecordingCell log={l} canDownload={canManage} /></td>
                     {canUse && (
                       <td className="px-3 py-1.5 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
@@ -1081,7 +1183,14 @@ function TxList(): JSX.Element {
           {tx.map((t) => (
             <tr key={t.id}>
               <td className="px-3 py-2.5 whitespace-nowrap font-medium">{TX_LABEL[t.kind]}</td>
-              <td className="px-3 py-2.5" dir="auto">{t.note}</td>
+              <td className="px-3 py-2.5" dir="auto">
+                {t.note}
+                {t.split && (
+                  <span className="block text-[11px] text-muted-light dark:text-muted-dark">
+                    المكالمة {rateMoney(t.split.callUsd)} + التسجيل {rateMoney(t.split.recordingUsd)}
+                  </span>
+                )}
+              </td>
               <td className={cn('px-3 py-2.5 whitespace-nowrap font-semibold tabular-nums', t.usd >= 0 ? 'text-success' : 'text-danger')}>
                 {t.usd >= 0 ? '+' : '−'}{rateMoney(Math.abs(t.usd))}
               </td>

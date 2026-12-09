@@ -10,7 +10,7 @@ import { cn } from '@/utils/cn';
 
 /** What is being paid for on the Paymob checkout — a number's first month, or a balance top-up. */
 export type NumbersOrder =
-  | { kind: 'buy'; usd: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route'] }
+  | { kind: 'buy'; usd: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
   | { kind: 'pay'; usd: number; numberId: string; e164: string }
   | { kind: 'topup'; usd: number };
 
@@ -49,7 +49,7 @@ export default function NumbersCheckout(): JSX.Element {
       const digits = card.number.replace(/\s/g, '');
       if (usingNew && (digits.endsWith('0000') || digits === '4000000000000002')) return setStep('failed');
       const label = usingNew ? `بطاقة جديدة •••• ${digits.slice(-4)}` : saved ? cardLabel(saved) : 'بطاقة';
-      if (order.kind === 'buy') buy(order.country, order.type, order.e164, { paid: true, route: order.route });
+      if (order.kind === 'buy') buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record });
       if (order.kind === 'pay') activatePaid(order.numberId);
       if (order.kind === 'topup') topUp(order.usd, `شحن رصيد — ${label}`);
       setStep('success');

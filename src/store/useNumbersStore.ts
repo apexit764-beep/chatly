@@ -164,6 +164,12 @@ export const DEST_RATES: Record<string, { callUsd: number; smsUsd: number }> = {
 };
 
 /** «رصيد الاتصالات» top-up: packs plus a free amount between the admin's bounds. */
+/**
+ * Call recording (admin-set): price per minute of a recorded call, charged with the call itself,
+ * and how long recordings are kept before they are deleted.
+ */
+export const RECORDING = { perMinUsd: 0.005, retentionDays: 90 };
+
 export const NUMBERS_TOPUP = { packs: [5, 10, 25, 50], minUsd: 5, maxUsd: 500 };
 
 export const countryOf = (code: string): NumberCountry | undefined => NUMBER_COUNTRIES.find((c) => c.code === code);
@@ -198,6 +204,8 @@ export interface OwnedNumber {
   /** Forward incoming calls to another phone instead. */
   forwardTo?: string;
   autoRenew: boolean;
+  /** Record answered calls; the recording is charged per minute with the call. */
+  record?: boolean;
   boughtAt: string;
   renewsAt?: string;
 }
@@ -209,8 +217,11 @@ export interface CommLog {
   kind: 'call_out' | 'call_in' | 'sms_out' | 'sms_in';
   peer: string;
   durationSec?: number;
+  /** Total charged: the call plus its recording. */
   costUsd: number;
   status: 'completed' | 'missed' | 'delivered';
+  /** Set when the call was recorded: the recording's part of `costUsd`. */
+  recording?: { costUsd: number };
 }
 
 export interface NumbersTx {
@@ -220,6 +231,8 @@ export interface NumbersTx {
   /** Signed. */
   usd: number;
   note: string;
+  /** A recorded call: the call and recording parts of `usd` (both positive). */
+  split?: { callUsd: number; recordingUsd: number };
 }
 
 export interface CountryDocs {
@@ -241,13 +254,13 @@ interface NumbersState {
    * Adds a bought number. `paid`: its first month was paid by card → active now. Not paid (the
    * country needs documents) → reserved until they're approved, then «بانتظار الدفع».
    */
-  buy: (country: string, type: NumberType, e164: string, opts: { paid: boolean; route: OwnedNumber['route'] }) => string | null;
+  buy: (country: string, type: NumberType, e164: string, opts: { paid: boolean; route: OwnedNumber['route']; record?: boolean }) => string | null;
   /** A reserved number's first month was paid by card → active. */
   activatePaid: (id: string) => void;
   /** Demo: a call to one of the client's numbers. */
   logIncoming: (numberId: string, from: string, durationSec: number | null) => void;
   submitDocs: (country: string, files: Partial<Record<DocKey, string>>) => void;
-  update: (id: string, patch: Partial<Pick<OwnedNumber, 'label' | 'route' | 'forwardTo' | 'autoRenew'>>) => void;
+  update: (id: string, patch: Partial<Pick<OwnedNumber, 'label' | 'route' | 'forwardTo' | 'autoRenew' | 'record'>>) => void;
   release: (id: string) => void;
   /** Logs a finished outgoing call and charges it (per started minute). */
   logCall: (numberId: string, to: string, durationSec: number) => string | null;
@@ -255,7 +268,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v3';
+const STORAGE_KEY = 'qhub_numbers_v4';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -270,11 +283,11 @@ export function smsParts(text: string): number {
 
 function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'logs' | 'tx' | 'docs'> {
   const numbers: OwnedNumber[] = [
-    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, boughtAt: iso(-40), renewsAt: iso(20) },
+    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20) },
     { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'agent', id: 'a2' }, autoRenew: true, boughtAt: iso(-12), renewsAt: iso(18) },
   ];
   const logs: CommLog[] = [
-    { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.052, status: 'completed' },
+    { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 } },
     { id: 'l2', at: iso(-0.3), numberId: 'num_gb1', kind: 'call_out', peer: '+96891234567', durationSec: 95, costUsd: 0.36, status: 'completed' },
     { id: 'l3', at: iso(-0.5), numberId: 'num_us1', kind: 'sms_out', peer: '+13105550123', costUsd: 0.012, status: 'delivered' },
     { id: 'l4', at: iso(-1), numberId: 'num_gb1', kind: 'call_in', peer: '+447911123456', costUsd: 0, status: 'missed' },
@@ -285,7 +298,7 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
     { id: 't2', at: iso(-12), kind: 'rental', usd: -2.5, note: 'إيجار +447700900318 — شهر' },
     { id: 't3', at: iso(-10), kind: 'rental', usd: -1.5, note: 'إيجار +14155550142 — تجديد' },
     { id: 't4', at: iso(-0.3), kind: 'call', usd: -0.36, note: 'مكالمة إلى +96891234567 — 2 د' },
-    { id: 't5', at: iso(-0.1), kind: 'call', usd: -0.052, note: 'مكالمة واردة من +12125550188 — 4 د' },
+    { id: 't5', at: iso(-0.1), kind: 'call', usd: -0.072, note: 'مكالمة واردة من +12125550188 — 4 د + تسجيل', split: { callUsd: 0.052, recordingUsd: 0.02 } },
     { id: 't6', at: iso(-0.5), kind: 'sms', usd: -0.012, note: 'SMS إلى +13105550123' },
   ];
   const balance = r4(tx.reduce((a, t) => a + t.usd, 0));
@@ -318,8 +331,8 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       /* ignore */
     }
   };
-  const charge = (usd: number, kind: NumbersTx['kind'], note: string): void => {
-    set((s) => ({ balance: r4(s.balance - usd), tx: [{ id: uid('t'), at: iso(), kind, usd: -usd, note }, ...s.tx] }));
+  const charge = (usd: number, kind: NumbersTx['kind'], note: string, split?: NumbersTx['split']): void => {
+    set((s) => ({ balance: r4(s.balance - usd), tx: [{ id: uid('t'), at: iso(), kind, usd: -usd, note, split }, ...s.tx] }));
     const { autoRecharge, balance } = get();
     if (autoRecharge.on && balance < autoRecharge.belowUsd) get().topUp(autoRecharge.amountUsd, 'شحن تلقائي — Visa •••• 4242');
   };
@@ -347,7 +360,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       set({ autoRecharge: v });
       save();
     },
-    buy: (country, type, e164, { paid, route }) => {
+    buy: (country, type, e164, { paid, route, record }) => {
       const c = countryOf(country);
       const offer = c?.offers.find((o) => o.type === type);
       if (!c || !offer) return 'النوع ده غير متاح في الدولة دي';
@@ -365,6 +378,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
         label: `${c.nameAr} — ${TYPE_LABEL[type]}`,
         route,
         autoRenew: true,
+        record: !!record,
         boughtAt: iso(),
         renewsAt: docsOk && paid ? iso(30) : undefined,
       };
@@ -381,9 +395,11 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       if (!n) return;
       const answered = durationSec !== null;
       const minutes = answered ? Math.max(1, Math.ceil(durationSec / 60)) : 0;
-      const cost = r4(minutes * (countryOf(n.country)?.inboundPerMinUsd ?? 0));
-      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: durationSec ?? undefined, costUsd: cost, status: answered ? 'completed' : 'missed' }, ...s.logs] }));
-      if (cost > 0) charge(cost, 'call', `مكالمة واردة من ${from} — ${minutes} د`);
+      const callCost = r4(minutes * (countryOf(n.country)?.inboundPerMinUsd ?? 0));
+      const rec = answered && n.record ? r4(minutes * RECORDING.perMinUsd) : 0;
+      const cost = r4(callCost + rec);
+      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: durationSec ?? undefined, costUsd: cost, status: answered ? 'completed' : 'missed', recording: rec ? { costUsd: rec } : undefined }, ...s.logs] }));
+      if (cost > 0) charge(cost, 'call', `مكالمة واردة من ${from} — ${minutes} د${rec ? ' + تسجيل' : ''}`, rec ? { callUsd: callCost, recordingUsd: rec } : undefined);
       save();
     },
     submitDocs: (country, files) => {
@@ -412,9 +428,11 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       const n = get().numbers.find((x) => x.id === numberId);
       if (!n || n.status !== 'active') return 'الرقم غير مفعّل';
       const minutes = Math.max(1, Math.ceil(durationSec / 60));
-      const cost = r4(minutes * rateTo(to).callUsd);
-      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_out', peer: to, durationSec, costUsd: cost, status: 'completed' }, ...s.logs] }));
-      charge(cost, 'call', `مكالمة إلى ${to} — ${minutes} د`);
+      const callCost = r4(minutes * rateTo(to).callUsd);
+      const rec = n.record ? r4(minutes * RECORDING.perMinUsd) : 0;
+      const cost = r4(callCost + rec);
+      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_out', peer: to, durationSec, costUsd: cost, status: 'completed', recording: rec ? { costUsd: rec } : undefined }, ...s.logs] }));
+      charge(cost, 'call', `مكالمة إلى ${to} — ${minutes} د${rec ? ' + تسجيل' : ''}`, rec ? { callUsd: callCost, recordingUsd: rec } : undefined);
       save();
       return null;
     },
