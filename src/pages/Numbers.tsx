@@ -4,9 +4,11 @@ import * as FLAG_SVG from 'country-flag-icons/string/3x2';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Bot,
   Check,
   ChevronDown,
   Download,
+  FileText,
   FileUp,
   Globe2,
   Mic,
@@ -31,6 +33,10 @@ import {
   DOC_LABEL,
   NUMBERS_TOPUP,
   NUMBER_COUNTRIES,
+  DIALECT_LABEL,
+  VOICE_AI,
+  VOICE_FIELD_LABEL,
+  type VoiceField,
   RECORDING,
   STATUS_LABEL,
   TYPE_HINT,
@@ -58,8 +64,10 @@ import { formatDate, formatTime } from '@/utils/format';
 import { formatMoney } from '@/utils/money';
 import { cn } from '@/utils/cn';
 import { demoRecordingWav } from '@/utils/demoRecording';
+import { URGENCY_LABEL, VOICE_SCENARIOS } from '@/utils/voiceScenarios';
+import { useInboxStore } from '@/store/useInboxStore';
 
-type Tab = 'mine' | 'buy' | 'logs' | 'tx';
+type Tab = 'mine' | 'buy' | 'ai' | 'logs' | 'tx';
 
 const ALL_TYPES: NumberType[] = ['local', 'mobile', 'tollfree'];
 
@@ -127,6 +135,7 @@ export default function Numbers(): JSX.Element {
   const tabs: [Tab, string, number | null][] = [
     ['mine', 'أرقامي', s.numbers.length],
     ...(canManage ? ([['buy', 'شراء رقم', null]] as [Tab, string, null][]) : []),
+    ['ai', 'المساعد الصوتي', null],
     ['logs', 'المكالمات والرسائل', s.logs.length],
     ['tx', 'حركات الرصيد', null],
   ];
@@ -210,6 +219,7 @@ export default function Numbers(): JSX.Element {
             />
           )}
           {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} />}
+          {tab === 'ai' && <VoiceAssistant canManage={canManage} canUse={canUse} onSettings={setSettingsId} />}
           {tab === 'logs' && <Logs canUse={canUse} canManage={canManage} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
           {tab === 'tx' && <TxList />}
         </div>
@@ -263,7 +273,9 @@ function MyNumbers({
   const routeLabel = (n: OwnedNumber): string =>
     n.forwardTo
       ? `تحويل إلى ${n.forwardTo}`
-      : (n.route.kind === 'agent' && agents.find((a) => a.id === n.route.id)?.name) || 'لم يُحدَّد موظف';
+      : n.route.kind === 'ai'
+        ? `المساعد الصوتي (AI)${agents.find((a) => a.id === n.route.id) ? ` · احتياطي: ${agents.find((a) => a.id === n.route.id)!.name}` : ''}`
+        : (n.route.kind === 'agent' && agents.find((a) => a.id === n.route.id)?.name) || 'لم يُحدَّد موظف';
   const pay = usePay();
   const activatePaid = useNumbersStore((s) => s.activatePaid);
   const [incoming, setIncoming] = useState<OwnedNumber | null>(null);
@@ -343,7 +355,9 @@ function MyNumbers({
           </div>
         );
       })}
-      {incoming && <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />}
+      {incoming && (incoming.route.kind === 'ai'
+        ? <AiCallModal numberId={incoming.id} onClose={() => setIncoming(null)} />
+        : <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />)}
     </div>
   );
 }
@@ -510,7 +524,8 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
   const pay = usePay();
   const agents = useDataStore((s) => s.agents);
   const [agentId, setAgentId] = useState(agents[0]?.id ?? '');
-  const routeOf = (): OwnedNumber['route'] => ({ kind: 'agent', id: agentId });
+  const [answerAi, setAnswerAi] = useState(false);
+  const routeOf = (): OwnedNumber['route'] => ({ kind: answerAi ? 'ai' : 'agent', id: agentId });
   const [record, setRecord] = useState(false);
   const doBuy = (): void => {
     if (!confirm || !offer) return;
@@ -591,7 +606,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-small text-muted-light dark:text-muted-dark">{offer && `${moneyExact(offer.monthlyUsd)} / شهر`}</span>
-                  <Button size="sm" className="text-white" onClick={() => { setRecord(false); setConfirm(num); }}>شراء</Button>
+                  <Button size="sm" className="text-white" onClick={() => { setRecord(false); setAnswerAi(false); setConfirm(num); }}>شراء</Button>
                 </div>
               </div>
             ))}
@@ -623,10 +638,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 ? 'لن يُخصم شيء الآن — بعد اعتماد المستندات تدفع الشهر الأول ويتفعّل الرقم.'
                 : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من رصيد الاتصالات.'}
             </p>
-            <Select label="الموظف المسؤول عن الرقم" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </Select>
-            <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.</p>
+            <AnswererPicker ai={answerAi} onAi={setAnswerAi} agentId={agentId} onAgent={setAgentId} voice={offer.caps.includes('voice')} />
             {offer.caps.includes('voice') && <RecordToggle checked={record} onChange={setRecord} />}
           </div>
         )}
@@ -739,10 +751,12 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const [forward, setForward] = useState('');
   const [autoRenew, setAutoRenew] = useState(true);
   const [record, setRecord] = useState(false);
+  const [answerAi, setAnswerAi] = useState(false);
   useEffect(() => {
     if (!n) return;
     setLabel(n.label);
-    setAgentId(n.route.kind === 'agent' && n.route.id ? n.route.id : agents[0]?.id ?? '');
+    setAgentId((n.route.kind === 'agent' || n.route.kind === 'ai') && n.route.id ? n.route.id : agents[0]?.id ?? '');
+    setAnswerAi(n.route.kind === 'ai');
     setForward(n.forwardTo ?? '');
     setAutoRenew(n.autoRenew);
     setRecord(!!n.record);
@@ -751,7 +765,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const save = (): void => {
     if (!n) return;
     if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast('رقم التحويل لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx', 'error');
-    update(n.id, { label: label.trim() || n.label, route: { kind: 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew, record });
+    update(n.id, { label: label.trim() || n.label, route: { kind: answerAi ? 'ai' : 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew, record });
     showToast('تم حفظ إعدادات الرقم', 'success');
     onClose();
   };
@@ -775,9 +789,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
         <div className="p-5 space-y-4">
           <p className="text-h3 font-bold"><Ltr>{n.e164}</Ltr></p>
           <Input label="اسم الرقم" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <Select label="الموظف المسؤول عن الرقم" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-            {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </Select>
+          <AnswererPicker ai={answerAi} onAi={setAnswerAi} agentId={agentId} onAgent={setAgentId} voice={n.caps.includes('voice')} />
           <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="لو حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة." />
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3">
             <span>
@@ -1106,6 +1118,7 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
   const logs = useNumbersStore((s) => s.logs);
   const numbers = useNumbersStore((s) => s.numbers);
   const [kind, setKind] = useState<'all' | 'call' | 'sms'>('all');
+  const [details, setDetails] = useState<string | null>(null);
   const list = useMemo(() => logs.filter((l) => kind === 'all' || l.kind.startsWith(kind)), [logs, kind]);
   return (
     <div className="space-y-3">
@@ -1131,21 +1144,37 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
                 return (
                   <tr key={l.id}>
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <span className={cn('inline-flex items-center gap-1.5 font-medium', missed ? 'text-danger' : k.tone)}>
-                        {missed ? <PhoneMissed className="h-4 w-4" /> : <k.Icon className="h-4 w-4" />} {missed ? 'مكالمة فائتة' : k.label}
-                      </span>
+                      {l.ai ? (
+                        <>
+                          <span className="inline-flex items-center gap-1.5 font-medium text-violet-600 dark:text-violet-400">
+                            <Bot className="h-4 w-4" /> {l.test ? 'تجربة المساعد الصوتي' : 'رد المساعد الصوتي'}
+                          </span>
+                          <button type="button" onClick={() => setDetails(l.id)} className="block text-[12px] font-semibold text-primary hover:underline mt-0.5">
+                            الملخص والتفاصيل
+                          </button>
+                        </>
+                      ) : (
+                        <span className={cn('inline-flex items-center gap-1.5 font-medium', missed ? 'text-danger' : k.tone)}>
+                          {missed ? <PhoneMissed className="h-4 w-4" /> : <k.Icon className="h-4 w-4" />} {missed ? 'مكالمة فائتة' : k.label}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={destOf(l.peer)?.code} /><Ltr>{l.peer}</Ltr></span></td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><Ltr>{numbers.find((n) => n.id === l.numberId)?.e164 ?? '—'}</Ltr></td>
                     <td className="px-3 py-2.5 tabular-nums">{dur(l.durationSec)}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {l.costUsd ? rateMoney(l.costUsd) : '—'}
-                      {l.recording && <span className="block text-[11px] text-muted-light dark:text-muted-dark">شامل التسجيل {rateMoney(l.recording.costUsd)}</span>}
+                      {(l.recording || l.ai) && (
+                        <span className="block text-[11px] text-muted-light dark:text-muted-dark">
+                          شامل {[l.ai && `المساعد ${rateMoney(l.ai.costUsd)}`, l.recording && `التسجيل ${rateMoney(l.recording.costUsd)}`].filter(Boolean).join(' + ')}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(l.at)}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap"><RecordingCell log={l} canDownload={canManage} /></td>
                     {canUse && (
                       <td className="px-3 py-1.5 whitespace-nowrap">
+                        {l.test ? <span className="text-muted-light dark:text-muted-dark">—</span> : (
                         <span className="inline-flex items-center gap-2">
                           <IconAction label="اتصال" onClick={() => onRedial(l.numberId, l.peer, 'call')}><Phone className="h-4 w-4" /></IconAction>
                           <IconAction
@@ -1154,6 +1183,7 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
                             onClick={() => onRedial(l.numberId, l.peer, 'sms')}
                           ><MessageSquare className="h-4 w-4" /></IconAction>
                         </span>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -1163,6 +1193,7 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
           </table>
         </div>
       )}
+      <CallDetailsModal logId={details} onClose={() => setDetails(null)} canDownload={canManage} />
     </div>
   );
 }
@@ -1187,7 +1218,7 @@ function TxList(): JSX.Element {
                 {t.note}
                 {t.split && (
                   <span className="block text-[11px] text-muted-light dark:text-muted-dark">
-                    المكالمة {rateMoney(t.split.callUsd)} + التسجيل {rateMoney(t.split.recordingUsd)}
+                    {splitText(t.split)}
                   </span>
                 )}
               </td>
@@ -1199,6 +1230,428 @@ function TxList(): JSX.Element {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/* ── المساعد الصوتي ─────────────────────────────────────────────────── */
+
+function splitText(sp: { callUsd: number; aiUsd?: number; recordingUsd?: number }): string {
+  return [
+    `المكالمة ${rateMoney(sp.callUsd)}`,
+    sp.aiUsd ? `المساعد الصوتي ${rateMoney(sp.aiUsd)}` : '',
+    sp.recordingUsd ? `التسجيل ${rateMoney(sp.recordingUsd)}` : '',
+  ].filter(Boolean).join(' + ');
+}
+
+/** Who answers a number's calls: an agent, or the AI voice assistant with an agent as backup. */
+function AnswererPicker({
+  ai,
+  onAi,
+  agentId,
+  onAgent,
+  voice,
+}: {
+  ai: boolean;
+  onAi: (v: boolean) => void;
+  agentId: string;
+  onAgent: (id: string) => void;
+  voice: boolean;
+}): JSX.Element {
+  const agents = useDataStore((s) => s.agents);
+  return (
+    <div className="space-y-2">
+      {voice && (
+        <div>
+          <p className="text-small font-medium mb-1.5">من يرد على المكالمات؟</p>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              [false, 'موظف', 'ترن المكالمة عند الموظف المسؤول'],
+              [true, 'المساعد الصوتي (AI)', 'يرد ويجمع البيانات ويلخّص المكالمة'],
+            ].map(([v, t, d]) => (
+              <button
+                key={String(v)}
+                type="button"
+                onClick={() => onAi(v as boolean)}
+                className={cn('text-start rounded-xl border p-3 transition-colors', ai === v ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-small">{v ? <Bot className="h-4 w-4 text-violet-600" /> : <Phone className="h-4 w-4 text-primary" />} {t as string}</span>
+                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{d as string}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Select label={ai ? 'الموظف الاحتياطي' : 'الموظف المسؤول عن الرقم'} value={agentId} onChange={(e) => onAgent(e.target.value)}>
+        {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </Select>
+      <p className="text-[12px] text-muted-light dark:text-muted-dark">
+        {ai
+          ? `تتحوّل إليه المكالمة إذا طلب المتصل موظفًا، وتصله الرسائل. دقيقة المساعد ${rateMoney(VOICE_AI.perMinUsd)} من رصيد الاتصالات، إضافة إلى دقيقة الخط.`
+          : 'ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.'}
+      </p>
+    </div>
+  );
+}
+
+type CallPhase = 'idle' | 'connecting' | 'listening' | 'speaking' | 'ended';
+const PHASE_LABEL: Record<CallPhase, string> = {
+  idle: 'جاهز للاتصال',
+  connecting: 'جارٍ الاتصال…',
+  listening: 'المساعد يستمع إليك',
+  speaking: 'المساعد يتحدث',
+  ended: 'انتهت المكالمة',
+};
+
+/**
+ * A call with the AI voice assistant. Demo: plays a scripted conversation; on staging it is a live
+ * voice session (microphone ↔ voice agent), and the result arrives from the provider after the call.
+ */
+function AiCallPanel({
+  numberId,
+  caller,
+  name,
+  autoStart,
+  onLogged,
+}: {
+  numberId: string | null;
+  caller: string;
+  name: string;
+  autoStart?: boolean;
+  onLogged?: (logId: string) => void;
+}): JSX.Element {
+  const logAiCall = useNumbersStore((s) => s.logAiCall);
+  const greeting = useNumbersStore((s) => s.voiceAgent.greeting);
+  const [phase, setPhase] = useState<CallPhase>('idle');
+  const [shown, setShown] = useState(0);
+  const [secs, setSecs] = useState(0);
+  const [logId, setLogId] = useState<string | null>(null);
+  const [scenario] = useState(() => Math.floor(Math.random() * VOICE_SCENARIOS.length));
+  const timers = useRef<number[]>([]);
+  const tick = useRef<number>();
+  const lines = useMemo(() => {
+    const l = VOICE_SCENARIOS[scenario].lines;
+    return [{ who: 'agent' as const, text: greeting }, ...l.slice(1)];
+  }, [scenario, greeting]);
+  const clear = (): void => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    window.clearInterval(tick.current);
+  };
+  useEffect(() => clear, []);
+  const finish = (elapsed: number): void => {
+    clear();
+    setPhase('ended');
+    const id = logAiCall(numberId, caller, name, Math.max(20, elapsed * 9), scenario);
+    setLogId(id);
+    onLogged?.(id);
+  };
+  const start = (): void => {
+    setPhase('connecting');
+    setShown(0);
+    setSecs(0);
+    setLogId(null);
+    let t = 1200;
+    timers.current.push(window.setTimeout(() => {
+      tick.current = window.setInterval(() => setSecs((x) => x + 1), 1000);
+    }, t));
+    lines.forEach((ln, i) => {
+      timers.current.push(window.setTimeout(() => {
+        setShown(i + 1);
+        setPhase(ln.who === 'agent' ? 'speaking' : 'listening');
+      }, t));
+      t += 1400 + ln.text.length * 25;
+    });
+    timers.current.push(window.setTimeout(() => setSecs((x) => { finish(x); return x; }), t + 600));
+  };
+  useEffect(() => {
+    if (autoStart) start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const live = phase === 'connecting' || phase === 'listening' || phase === 'speaking';
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <span className={cn('inline-flex items-center gap-2 text-small font-semibold px-3 py-1 rounded-full', live ? 'bg-success/10 text-success' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>
+          <span className={cn('h-2 w-2 rounded-full', live ? 'bg-success animate-pulse' : 'bg-muted-light')} />
+          {PHASE_LABEL[phase]}
+        </span>
+        <span className="text-small tabular-nums text-muted-light dark:text-muted-dark" dir="ltr">{dur(secs)}</span>
+      </div>
+      <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/50 dark:bg-bg-dark/50 p-3 h-64 overflow-y-auto space-y-2">
+        {shown === 0 ? (
+          <p className="text-small text-muted-light dark:text-muted-dark text-center pt-24">سيظهر نص المكالمة هنا أثناء الحديث.</p>
+        ) : (
+          lines.slice(0, shown).map((ln, i) => (
+            <div key={i} className={cn('max-w-[85%] rounded-xl px-3 py-2 text-small', ln.who === 'agent' ? 'bg-violet-500/10 me-auto' : 'bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark ms-auto')}>
+              <span className="block text-[11px] font-semibold text-muted-light dark:text-muted-dark mb-0.5">{ln.who === 'agent' ? 'المساعد الصوتي (AI)' : name || 'المتصل'}</span>
+              {ln.text}
+            </div>
+          ))
+        )}
+      </div>
+      {phase === 'idle' && (
+        <Button className="text-white w-full" onClick={start}><Phone className="h-4 w-4" /> بدء المكالمة</Button>
+      )}
+      {live && (
+        <Button variant="danger" className="w-full" onClick={() => finish(secs)}><PhoneOff className="h-4 w-4" /> إنهاء المكالمة</Button>
+      )}
+      {phase === 'ended' && logId && <CallResult logId={logId} />}
+      {phase === 'ended' && (
+        <Button variant="secondary" className="w-full" onClick={start}>مكالمة جديدة</Button>
+      )}
+    </div>
+  );
+}
+
+/** The summary and fields the assistant collected, with «فتح في المحادثات». */
+function CallResult({ logId, canDownload = true }: { logId: string; canDownload?: boolean }): JSX.Element | null {
+  const log = useNumbersStore((s) => s.logs.find((l) => l.id === logId));
+  const link = useNumbersStore((s) => s.linkConversation);
+  const channels = useDataStore((s) => s.channels);
+  const addIncoming = useDataStore((s) => s.addIncomingConversation);
+  const setSelectedId = useInboxStore((s) => s.setSelectedId);
+  const navigate = useNavigate();
+  if (!log?.ai) return null;
+  const ai = log.ai;
+  const open = (): void => {
+    let id = ai.conversationId;
+    if (!id) {
+      const ch = channels.find((c) => c.type === 'whatsapp') ?? channels[0];
+      if (!ch) return;
+      const lines = [
+        '📞 مكالمة صوتية (AI)',
+        `الملخص: ${ai.summary}`,
+        ...Object.entries(ai.fields).map(([k, v]) => `${VOICE_FIELD_LABEL[k as VoiceField]}: ${k === 'urgency' ? URGENCY_LABEL[v as keyof typeof URGENCY_LABEL] : v}`),
+      ];
+      id = addIncoming({ channelId: ch.id, phone: log.peer, name: ai.fields.caller_name && ai.fields.caller_name !== '—' ? ai.fields.caller_name : undefined, initialMessage: lines.join('\n') });
+      link(log.id, id);
+    }
+    setSelectedId(id);
+    navigate('/inbox');
+  };
+  return (
+    <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="font-bold inline-flex items-center gap-1.5"><Bot className="h-4 w-4 text-violet-600" /> نتيجة المكالمة</p>
+        {ai.fields.urgency && (
+          <span className={cn('text-[11.5px] font-semibold px-2 py-0.5 rounded-full', ai.fields.urgency === 'high' ? 'bg-danger/10 text-danger' : ai.fields.urgency === 'medium' ? 'bg-warning/15 text-warning' : 'bg-success/10 text-success')}>
+            الأهمية: {URGENCY_LABEL[ai.fields.urgency]}
+          </span>
+        )}
+      </div>
+      <p className="text-small">{ai.summary}</p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-small">
+        {Object.entries(ai.fields).filter(([k]) => k !== 'urgency').map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-[12px] text-muted-light dark:text-muted-dark">{VOICE_FIELD_LABEL[k as VoiceField]}</dt>
+            <dd className="font-medium">{k === 'caller_phone' ? <Ltr>{v}</Ltr> : v}</dd>
+          </div>
+        ))}
+        <div>
+          <dt className="text-[12px] text-muted-light dark:text-muted-dark">المدة</dt>
+          <dd className="font-medium tabular-nums">{dur(log.durationSec)}</dd>
+        </div>
+        <div>
+          <dt className="text-[12px] text-muted-light dark:text-muted-dark">التكلفة</dt>
+          <dd className="font-medium">{rateMoney(log.costUsd)}</dd>
+        </div>
+      </dl>
+      {log.recording && (
+        <div className="flex items-center gap-2 text-small">
+          <span className="text-muted-light dark:text-muted-dark">تسجيل المكالمة:</span>
+          <RecordingCell log={log} canDownload={canDownload} />
+        </div>
+      )}
+      <Button variant="secondary" size="sm" onClick={open}><MessageSquare className="h-4 w-4" /> فتح في المحادثات</Button>
+    </div>
+  );
+}
+
+function CallDetailsModal({ logId, onClose, canDownload }: { logId: string | null; onClose: () => void; canDownload: boolean }): JSX.Element {
+  const log = useNumbersStore((s) => s.logs.find((l) => l.id === logId));
+  return (
+    <Modal open={!!log?.ai} onClose={onClose} title="مكالمة صوتية (AI)">
+      {log?.ai && (
+        <div className="space-y-4">
+          <p className="text-small text-muted-light dark:text-muted-dark">
+            <Ltr>{log.peer}</Ltr> · {when(log.at)}
+          </p>
+          <CallResult logId={log.id} canDownload={canDownload} />
+          <div>
+            <p className="text-small font-semibold mb-2 inline-flex items-center gap-1.5"><FileText className="h-4 w-4" /> نص المكالمة</p>
+            <div className="rounded-xl border border-border-light dark:border-border-dark p-3 max-h-64 overflow-y-auto space-y-2">
+              {log.ai.transcript.map((ln, i) => (
+                <p key={i} className="text-small">
+                  <b className={ln.who === 'agent' ? 'text-violet-600 dark:text-violet-400' : ''}>{ln.who === 'agent' ? 'المساعد' : 'المتصل'}:</b> {ln.text}
+                </p>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** «جرّب مكالمة واردة» on a number the assistant answers. */
+function AiCallModal({ numberId, onClose }: { numberId: string; onClose: () => void }): JSX.Element {
+  const n = useNumbersStore((s) => s.numbers.find((x) => x.id === numberId));
+  const [from] = useState(() => (n?.country === 'GB' ? '+447700900611' : n?.country === 'US' ? '+12125550188' : '+96891234567'));
+  return (
+    <Modal open onClose={onClose} title="مكالمة واردة — يرد المساعد الصوتي">
+      <p className="text-small text-muted-light dark:text-muted-dark mb-3">
+        من <Ltr>{from}</Ltr> على رقمك <Ltr>{n?.e164 ?? ''}</Ltr> · {n?.label}
+      </p>
+      <AiCallPanel numberId={numberId} caller={from} name="" autoStart />
+    </Modal>
+  );
+}
+
+/** «المساعد الصوتي» tab: how it answers, a browser test call, and the calls it handled. */
+function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean; canUse: boolean; onSettings: (id: string) => void }): JSX.Element {
+  const settings = useNumbersStore((s) => s.voiceAgent);
+  const save = useNumbersStore((s) => s.setVoiceAgent);
+  const numbers = useNumbersStore((s) => s.numbers);
+  const logs = useNumbersStore((s) => s.logs.filter((l) => l.ai));
+  const showToast = useUIStore((s) => s.showToast);
+  const [form, setForm] = useState(settings);
+  const [caller, setCaller] = useState('+96891234567');
+  const [name, setName] = useState('');
+  const [testKey, setTestKey] = useState(0);
+  const [details, setDetails] = useState<string | null>(null);
+  const aiNumbers = numbers.filter((n) => n.route.kind === 'ai');
+  const callerOk = /^\+\d{8,15}$/.test(caller.replace(/\s/g, ''));
+  const toggle = (k: VoiceField): void =>
+    setForm((f) => ({ ...f, collect: f.collect.includes(k) ? f.collect.filter((x) => x !== k) : [...f.collect, k] }));
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl bg-violet-500/5 border border-violet-500/20 p-4 flex items-start gap-3">
+        <Bot className="h-5 w-5 text-violet-600 flex-shrink-0 mt-0.5" />
+        <div className="text-small">
+          <p className="font-semibold">مساعد صوتي بالذكاء الاصطناعي يرد على مكالمات أرقامك</p>
+          <p className="text-muted-light dark:text-muted-dark mt-0.5">
+            يرحّب بالمتصل، ويفهم طلبه، ويجمع بياناته، ثم يلخّص المكالمة وتظهر في المحادثات. اختر الأرقام التي يرد عليها من إعدادات كل رقم.
+            التكلفة {rateMoney(VOICE_AI.perMinUsd)} / دقيقة من رصيد الاتصالات، إضافة إلى دقيقة الخط (والتسجيل إن كان مفعّلًا).
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        {/* Settings */}
+        <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5 space-y-4">
+          <h3 className="text-body font-bold">إعدادات المساعد</h3>
+          <Textarea label="رسالة الترحيب" rows={2} value={form.greeting} disabled={!canManage} onChange={(e) => setForm({ ...form, greeting: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="اللهجة" value={form.dialect} disabled={!canManage} onChange={(e) => setForm({ ...form, dialect: e.target.value as typeof form.dialect })}>
+              {Object.entries(DIALECT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </Select>
+            <Select label="الصوت" value={form.voice} disabled={!canManage} onChange={(e) => setForm({ ...form, voice: e.target.value as typeof form.voice })}>
+              <option value="female">صوت نسائي</option>
+              <option value="male">صوت رجالي</option>
+            </Select>
+          </div>
+          <div>
+            <p className="text-small font-medium mb-2">البيانات التي يجمعها من المتصل</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(Object.keys(VOICE_FIELD_LABEL) as VoiceField[]).map((k) => (
+                <label key={k} className="flex items-center gap-2 text-small">
+                  <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.collect.includes(k)} disabled={!canManage} onChange={() => toggle(k)} />
+                  {VOICE_FIELD_LABEL[k]}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-small font-medium">التحويل للموظف الاحتياطي</p>
+            <label className="flex items-center gap-2 text-small">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.transferOnRequest} disabled={!canManage} onChange={(e) => setForm({ ...form, transferOnRequest: e.target.checked })} />
+              عندما يطلب المتصل التحدث إلى موظف
+            </label>
+            <label className="flex items-center gap-2 text-small">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.transferUrgent} disabled={!canManage} onChange={(e) => setForm({ ...form, transferUrgent: e.target.checked })} />
+              عندما تكون أهمية الطلب عالية
+            </label>
+          </div>
+          <div>
+            <p className="text-small font-medium mb-1.5">الأرقام التي يرد عليها</p>
+            {aiNumbers.length === 0 ? (
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">لا يوجد رقم بعد — اختر «المساعد الصوتي (AI)» من إعدادات الرقم.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {aiNumbers.map((n) => (
+                  <button key={n.id} type="button" onClick={() => canManage && onSettings(n.id)} className="text-[12px] px-2.5 py-1 rounded-full bg-primary/10 text-primary inline-flex items-center gap-1.5">
+                    <Flag code={n.country} /> <Ltr>{n.e164}</Ltr>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {canManage && (
+            <Button className="text-white" onClick={() => { save(form); showToast('تم حفظ إعدادات المساعد الصوتي', 'success'); }}>
+              <Check className="h-4 w-4" /> حفظ
+            </Button>
+          )}
+        </section>
+
+        {/* Test call */}
+        <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5 space-y-4">
+          <div>
+            <h3 className="text-body font-bold">تجربة الاتصال</h3>
+            <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">تحدّث مع المساعد الصوتي من المتصفح، وبعد انتهاء المكالمة تظهر نتيجتها.</p>
+          </div>
+          {canUse ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Input label="رقم المتصل" dir="ltr" value={caller} onChange={(e) => setCaller(e.target.value)} />
+                <Input label="اسم المتصل (اختياري)" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">
+                {callerOk ? 'رقم تجريبي يُسجَّل كرقم المتصل، ولن نتصل به. تُحتسب دقيقة المساعد فقط.' : 'أدخل رقم هاتف صحيح'}
+              </p>
+              {callerOk && <AiCallPanel key={testKey} numberId={null} caller={caller.replace(/\s/g, '')} name={name.trim()} onLogged={() => undefined} />}
+              {!callerOk && <Button disabled className="w-full" onClick={() => setTestKey((k) => k + 1)}>بدء المكالمة</Button>}
+            </>
+          ) : (
+            <p className="text-small text-muted-light dark:text-muted-dark">ليس لديك صلاحية لتجربة الاتصال.</p>
+          )}
+        </section>
+      </div>
+
+      {/* History */}
+      <div>
+        <h3 className="text-body font-bold mb-2">سجل مكالمات المساعد</h3>
+        {logs.length === 0 ? (
+          <p className="text-small text-muted-light dark:text-muted-dark py-6 text-center">لا توجد مكالمات بعد.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
+            <table className="w-full text-small">
+              <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
+                <tr>{['التاريخ', 'المتصل', 'الملخص', 'الأهمية', 'التكلفة', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-border-light dark:divide-border-dark">
+                {logs.map((l) => (
+                  <tr key={l.id}>
+                    <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(l.at)}{l.test && <span className="block text-[11px]">تجربة</span>}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      {l.ai?.fields.caller_name && l.ai.fields.caller_name !== '—' && <span className="block font-medium">{l.ai.fields.caller_name}</span>}
+                      <Ltr>{l.peer}</Ltr>
+                    </td>
+                    <td className="px-3 py-2.5 min-w-[16rem]">{l.ai?.summary}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{l.ai?.fields.urgency ? URGENCY_LABEL[l.ai.fields.urgency] : '—'}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{rateMoney(l.costUsd)}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <button type="button" onClick={() => setDetails(l.id)} className="text-[12px] font-semibold text-primary hover:underline">التفاصيل</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <CallDetailsModal logId={details} onClose={() => setDetails(null)} canDownload={canManage} />
     </div>
   );
 }

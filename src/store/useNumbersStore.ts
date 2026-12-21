@@ -1,3 +1,4 @@
+import { VOICE_SCENARIOS, type Urgency } from '@/utils/voiceScenarios';
 import { create } from 'zustand';
 import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { CountryCode } from 'libphonenumber-js';
@@ -170,6 +171,37 @@ export const DEST_RATES: Record<string, { callUsd: number; smsUsd: number }> = {
  */
 export const RECORDING = { perMinUsd: 0.005, retentionDays: 90 };
 
+/**
+ * AI voice assistant (admin-set): one price per minute the assistant answers, on top of the line's
+ * own minute. It covers the voice platform and the language model, and is charged from
+ * «رصيد الاتصالات» with the call.
+ */
+export const VOICE_AI = { perMinUsd: 0.12 };
+
+/** What the assistant can collect from the caller. */
+export type VoiceField = 'caller_name' | 'caller_phone' | 'request_reason' | 'urgency' | 'preferred_callback_time' | 'language_dialect';
+export const VOICE_FIELD_LABEL: Record<VoiceField, string> = {
+  caller_name: 'الاسم',
+  caller_phone: 'الهاتف',
+  request_reason: 'سبب الاتصال',
+  urgency: 'الأهمية',
+  preferred_callback_time: 'وقت معاودة الاتصال',
+  language_dialect: 'اللغة أو اللهجة',
+};
+export interface VoiceAgentSettings {
+  greeting: string;
+  dialect: 'gulf' | 'egyptian' | 'levantine' | 'msa';
+  voice: 'female' | 'male';
+  collect: VoiceField[];
+  /** Hand the call to the number's backup agent when the caller asks for a person. */
+  transferOnRequest: boolean;
+  /** …and when the request is urgent. */
+  transferUrgent: boolean;
+}
+export const DIALECT_LABEL: Record<VoiceAgentSettings['dialect'], string> = {
+  gulf: 'خليجية', egyptian: 'مصرية', levantine: 'شامية', msa: 'فصحى',
+};
+
 export const NUMBERS_TOPUP = { packs: [5, 10, 25, 50], minUsd: 5, maxUsd: 500 };
 
 export const countryOf = (code: string): NumberCountry | undefined => NUMBER_COUNTRIES.find((c) => c.code === code);
@@ -200,7 +232,8 @@ export interface OwnedNumber {
   status: NumberStatus;
   label: string;
   /** Where incoming calls and texts go. */
-  route: { kind: 'auto' | 'department' | 'agent'; id?: string };
+  route: { kind: 'auto' | 'department' | 'agent' | 'ai'; id?: string };
+  /* kind 'ai': the AI voice assistant answers; `id` is the backup agent it hands calls to. */
   /** Forward incoming calls to another phone instead. */
   forwardTo?: string;
   autoRenew: boolean;
@@ -222,6 +255,17 @@ export interface CommLog {
   status: 'completed' | 'missed' | 'delivered';
   /** Set when the call was recorded: the recording's part of `costUsd`. */
   recording?: { costUsd: number };
+  /** Answered by the AI voice assistant. */
+  ai?: {
+    costUsd: number;
+    summary: string;
+    transcript: { who: 'agent' | 'caller'; text: string }[];
+    fields: Partial<Record<VoiceField, string>> & { urgency?: Urgency };
+    /** Opened in the inbox. */
+    conversationId?: string;
+  };
+  /** A test call from the browser (no number, no line minute). */
+  test?: boolean;
 }
 
 export interface NumbersTx {
@@ -232,7 +276,7 @@ export interface NumbersTx {
   usd: number;
   note: string;
   /** A recorded call: the call and recording parts of `usd` (both positive). */
-  split?: { callUsd: number; recordingUsd: number };
+  split?: { callUsd: number; aiUsd?: number; recordingUsd?: number };
 }
 
 export interface CountryDocs {
@@ -248,6 +292,11 @@ interface NumbersState {
   logs: CommLog[];
   tx: NumbersTx[];
   docs: Record<string, CountryDocs>;
+  voiceAgent: VoiceAgentSettings;
+  setVoiceAgent: (v: VoiceAgentSettings) => void;
+  /** Logs a call the AI voice assistant answered (numberId null = a test call from the browser). */
+  logAiCall: (numberId: string | null, from: string, name: string, durationSec: number, scenario: number) => string;
+  linkConversation: (logId: string, conversationId: string) => void;
   topUp: (usd: number, note?: string) => void;
   setAutoRecharge: (v: NumbersState['autoRecharge']) => void;
   /**
@@ -268,7 +317,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v4';
+const STORAGE_KEY = 'qhub_numbers_v5';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -281,16 +330,26 @@ export function smsParts(text: string): number {
   return Math.max(1, Math.ceil(text.length / per));
 }
 
-function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'logs' | 'tx' | 'docs'> {
+function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceAgent'> {
   const numbers: OwnedNumber[] = [
     { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20) },
-    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'agent', id: 'a2' }, autoRenew: true, boughtAt: iso(-12), renewsAt: iso(18) },
+    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: iso(18) },
   ];
   const logs: CommLog[] = [
     { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 } },
     { id: 'l2', at: iso(-0.3), numberId: 'num_gb1', kind: 'call_out', peer: '+96891234567', durationSec: 95, costUsd: 0.36, status: 'completed' },
     { id: 'l3', at: iso(-0.5), numberId: 'num_us1', kind: 'sms_out', peer: '+13105550123', costUsd: 0.012, status: 'delivered' },
     { id: 'l4', at: iso(-1), numberId: 'num_gb1', kind: 'call_in', peer: '+447911123456', costUsd: 0, status: 'missed' },
+    {
+      id: 'l5', at: iso(-0.2), numberId: 'num_gb1', kind: 'call_in', peer: '+447700900611', durationSec: 152, costUsd: 0.42, status: 'completed',
+      recording: { costUsd: 0.015 },
+      ai: {
+        costUsd: 0.36,
+        summary: VOICE_SCENARIOS[0].summary,
+        transcript: VOICE_SCENARIOS[0].lines,
+        fields: { caller_name: 'أحمد', caller_phone: '+447700900611', request_reason: VOICE_SCENARIOS[0].reason, urgency: 'high', preferred_callback_time: VOICE_SCENARIOS[0].callback, language_dialect: VOICE_SCENARIOS[0].dialect },
+      },
+    },
   ];
   const tx: NumbersTx[] = [
     { id: 't0', at: iso(-41), kind: 'topup', usd: 25, note: 'شحن رصيد — Visa •••• 4242' },
@@ -299,6 +358,7 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
     { id: 't3', at: iso(-10), kind: 'rental', usd: -1.5, note: 'إيجار +14155550142 — تجديد' },
     { id: 't4', at: iso(-0.3), kind: 'call', usd: -0.36, note: 'مكالمة إلى +96891234567 — 2 د' },
     { id: 't5', at: iso(-0.1), kind: 'call', usd: -0.072, note: 'مكالمة واردة من +12125550188 — 4 د + تسجيل', split: { callUsd: 0.052, recordingUsd: 0.02 } },
+    { id: 't7', at: iso(-0.2), kind: 'call', usd: -0.42, note: 'مكالمة واردة من +447700900611 — 3 د · المساعد الصوتي + تسجيل', split: { callUsd: 0.045, aiUsd: 0.36, recordingUsd: 0.015 } },
     { id: 't6', at: iso(-0.5), kind: 'sms', usd: -0.012, note: 'SMS إلى +13105550123' },
   ];
   const balance = r4(tx.reduce((a, t) => a + t.usd, 0));
@@ -309,6 +369,14 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
     logs,
     tx,
     docs: { GB: { status: 'approved', files: { address: 'utility-bill-london.pdf' } } },
+    voiceAgent: {
+      greeting: 'أهلًا بك، معك المساعد الصوتي. كيف أقدر أساعدك اليوم؟',
+      dialect: 'gulf',
+      voice: 'female',
+      collect: ['caller_name', 'caller_phone', 'request_reason', 'urgency', 'preferred_callback_time', 'language_dialect'],
+      transferOnRequest: true,
+      transferUrgent: false,
+    },
   };
 }
 
@@ -324,9 +392,9 @@ function load(): ReturnType<typeof seed> {
 
 export const useNumbersStore = create<NumbersState>((set, get) => {
   const save = (): void => {
-    const { balance, autoRecharge, numbers, logs, tx, docs } = get();
+    const { balance, autoRecharge, numbers, logs, tx, docs, voiceAgent } = get();
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ balance, autoRecharge, numbers, logs, tx, docs }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ balance, autoRecharge, numbers, logs, tx, docs, voiceAgent }));
     } catch {
       /* ignore */
     }
@@ -345,6 +413,54 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
 
   return {
     ...load(),
+    setVoiceAgent: (v) => {
+      set({ voiceAgent: v });
+      save();
+    },
+    logAiCall: (numberId, from, name, durationSec, scenario) => {
+      const n = numberId ? get().numbers.find((x) => x.id === numberId) : undefined;
+      const sc = VOICE_SCENARIOS[scenario % VOICE_SCENARIOS.length];
+      const minutes = Math.max(1, Math.ceil(durationSec / 60));
+      const callCost = n ? r4(minutes * (countryOf(n.country)?.inboundPerMinUsd ?? 0)) : 0;
+      const aiCost = r4(minutes * VOICE_AI.perMinUsd);
+      const rec = n?.record ? r4(minutes * RECORDING.perMinUsd) : 0;
+      const cost = r4(callCost + aiCost + rec);
+      const want = get().voiceAgent.collect;
+      const all: Record<VoiceField, string> = {
+        caller_name: name || '—',
+        caller_phone: from,
+        request_reason: sc.reason,
+        urgency: sc.urgency,
+        preferred_callback_time: sc.callback,
+        language_dialect: sc.dialect,
+      };
+      const fields = Object.fromEntries(want.map((k) => [k, all[k]])) as Partial<Record<VoiceField, string>> & { urgency?: Urgency };
+      const id = uid('l');
+      set((s) => ({
+        logs: [
+          {
+            id, at: iso(), numberId: numberId ?? '', kind: 'call_in', peer: from, durationSec, costUsd: cost, status: 'completed',
+            recording: rec ? { costUsd: rec } : undefined,
+            ai: { costUsd: aiCost, summary: sc.summary, transcript: sc.lines, fields },
+            test: !numberId || undefined,
+          },
+          ...s.logs,
+        ],
+      }));
+      const parts = [rec ? 'تسجيل' : ''].filter(Boolean);
+      charge(
+        cost,
+        'call',
+        n ? `مكالمة واردة من ${from} — ${minutes} د · المساعد الصوتي${parts.length ? ` + ${parts.join(' + ')}` : ''}` : `تجربة المساعد الصوتي — ${minutes} د`,
+        { callUsd: callCost, aiUsd: aiCost, recordingUsd: rec || undefined },
+      );
+      save();
+      return id;
+    },
+    linkConversation: (logId, conversationId) => {
+      set((s) => ({ logs: s.logs.map((l) => (l.id === logId && l.ai ? { ...l, ai: { ...l.ai, conversationId } } : l)) }));
+      save();
+    },
     topUp: (usd, note) => {
       set((s) => ({ balance: r4(s.balance + usd), tx: [{ id: uid('t'), at: iso(), kind: 'topup', usd, note: note ?? 'شحن رصيد — Visa •••• 4242' }, ...s.tx] }));
       // A suspended number restarts once the balance covers its rental.
