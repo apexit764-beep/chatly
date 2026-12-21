@@ -137,7 +137,6 @@ export default function Numbers(): JSX.Element {
 
   const tabs: [Tab, string, number | null][] = [
     ['mine', 'أرقامي', s.numbers.length],
-    ...(canManage ? ([['buy', 'شراء رقم', null]] as [Tab, string, null][]) : []),
     ['ai', 'المساعد الصوتي', null],
     ['logs', 'المكالمات والرسائل', s.logs.length],
     ['tx', 'حركات الرصيد', null],
@@ -185,6 +184,14 @@ export default function Numbers(): JSX.Element {
           </div>
         </div>
       </div>
+
+      {canManage && (
+        <div className="flex justify-end -mb-2">
+          <Button className="text-white" onClick={() => setTab('buy')} aria-pressed={tab === 'buy'}>
+            <Plus className="h-4 w-4" /> شراء رقم
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <MiniStat label="الأرقام المفعّلة" value={`${active.length} من ${s.numbers.length}`} />
