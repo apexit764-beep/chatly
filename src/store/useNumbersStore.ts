@@ -190,6 +190,11 @@ export const VOICE_FIELD_LABEL: Record<VoiceField, string> = {
 };
 export interface VoiceAgentSettings {
   greeting: string;
+  /** System prompt: who the assistant is, what it may say and do. */
+  instructions: string;
+  /** Knowledge it answers from: the knowledge base and/or connected data sources (integration ids). */
+  useKnowledgeBase: boolean;
+  sources: string[];
   dialect: 'gulf' | 'egyptian' | 'levantine' | 'msa';
   voice: 'female' | 'male';
   collect: VoiceField[];
@@ -198,6 +203,30 @@ export interface VoiceAgentSettings {
   /** …and when the request is urgent. */
   transferUrgent: boolean;
 }
+/** Ready-made instructions the client can start from. */
+export const VOICE_PROMPT_TEMPLATES: { id: string; label: string; text: string }[] = [
+  {
+    id: 'store',
+    label: 'متجر إلكتروني',
+    text: 'أنت موظف خدمة عملاء لمتجرنا الإلكتروني. ساعد المتصل في متابعة طلبه وحالة الشحن ومواعيد التوصيل والاستبدال والاسترجاع. اطلب رقم الطلب أو رقم الجوال المسجّل للبحث عنه. لا تذكر أسعارًا أو عروضًا غير موجودة في مصادر المعرفة. إذا كان المتصل غاضبًا أو طلب استرداد مبلغ، سجّل طلبه وحوّله لموظف.',
+  },
+  {
+    id: 'clinic',
+    label: 'عيادة',
+    text: 'أنت موظف استقبال في العيادة. ساعد المتصل في حجز موعد أو تعديله أو إلغائه، واسأله عن الاسم والتخصص المطلوب والوقت المناسب. لا تقدّم أي تشخيص أو نصيحة طبية. في الحالات الطارئة اطلب منه الاتصال بالإسعاف فورًا.',
+  },
+  {
+    id: 'booking',
+    label: 'حجوزات',
+    text: 'أنت مسؤول الحجوزات. أجب عن الأسئلة حول المواعيد المتاحة والأسعار المذكورة في مصادر المعرفة، وسجّل الحجز بالاسم والتاريخ وعدد الأشخاص. أكّد التفاصيل مع المتصل قبل إنهاء المكالمة.',
+  },
+  {
+    id: 'support',
+    label: 'دعم فني',
+    text: 'أنت موظف الدعم الفني. افهم المشكلة واسأل عن خطوات حدوثها ونوع الجهاز، واقترح الحلول الموجودة في قاعدة المعرفة خطوة بخطوة. إذا لم تُحل المشكلة، سجّل التفاصيل وأخبر المتصل أن فريق الدعم سيتواصل معه.',
+  },
+];
+
 export const DIALECT_LABEL: Record<VoiceAgentSettings['dialect'], string> = {
   gulf: 'خليجية', egyptian: 'مصرية', levantine: 'شامية', msa: 'فصحى',
 };
@@ -371,6 +400,9 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
     docs: { GB: { status: 'approved', files: { address: 'utility-bill-london.pdf' } } },
     voiceAgent: {
       greeting: 'أهلًا بك، معك المساعد الصوتي. كيف أقدر أساعدك اليوم؟',
+      instructions: VOICE_PROMPT_TEMPLATES[0].text,
+      useKnowledgeBase: true,
+      sources: [],
       dialect: 'gulf',
       voice: 'female',
       collect: ['caller_name', 'caller_phone', 'request_reason', 'urgency', 'preferred_callback_time', 'language_dialect'],
@@ -383,7 +415,11 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
 function load(): ReturnType<typeof seed> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...seed(), ...(JSON.parse(raw) as object) };
+    if (raw) {
+      const base = seed();
+      const saved = JSON.parse(raw) as Partial<typeof base>;
+      return { ...base, ...saved, voiceAgent: { ...base.voiceAgent, ...(saved.voiceAgent ?? {}) } };
+    }
   } catch {
     /* seed */
   }

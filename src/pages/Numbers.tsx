@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import * as FLAG_SVG from 'country-flag-icons/string/3x2';
 import {
   ArrowDownLeft,
@@ -34,6 +34,7 @@ import {
   NUMBERS_TOPUP,
   NUMBER_COUNTRIES,
   DIALECT_LABEL,
+  VOICE_PROMPT_TEMPLATES,
   VOICE_AI,
   VOICE_FIELD_LABEL,
   type VoiceField,
@@ -66,6 +67,8 @@ import { cn } from '@/utils/cn';
 import { demoRecordingWav } from '@/utils/demoRecording';
 import { URGENCY_LABEL, VOICE_SCENARIOS } from '@/utils/voiceScenarios';
 import { useInboxStore } from '@/store/useInboxStore';
+import { useKnowledgeStore } from '@/store/useKnowledgeStore';
+import { useIntegrationStore } from '@/store/useIntegrationStore';
 
 type Tab = 'mine' | 'buy' | 'ai' | 'logs' | 'tx';
 
@@ -1513,9 +1516,13 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
   const settings = useNumbersStore((s) => s.voiceAgent);
   const save = useNumbersStore((s) => s.setVoiceAgent);
   const numbers = useNumbersStore((s) => s.numbers);
-  const logs = useNumbersStore((s) => s.logs.filter((l) => l.ai));
+  const allLogs = useNumbersStore((s) => s.logs);
+  const logs = useMemo(() => allLogs.filter((l) => l.ai), [allLogs]);
   const showToast = useUIStore((s) => s.showToast);
   const [form, setForm] = useState(settings);
+  const articleCount = useKnowledgeStore((s) => s.articles.length);
+  const allIntegrations = useIntegrationStore((s) => s.integrations);
+  const integrations = useMemo(() => allIntegrations.filter((i) => i.status !== 'disconnected'), [allIntegrations]);
   const [caller, setCaller] = useState('+96891234567');
   const [name, setName] = useState('');
   const [testKey, setTestKey] = useState(0);
@@ -1543,6 +1550,65 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
         <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5 space-y-4">
           <h3 className="text-body font-bold">إعدادات المساعد</h3>
           <Textarea label="رسالة الترحيب" rows={2} value={form.greeting} disabled={!canManage} onChange={(e) => setForm({ ...form, greeting: e.target.value })} />
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <p className="text-small font-medium">تعليمات المساعد</p>
+              {canManage && (
+                <select
+                  aria-label="استخدم قالبًا جاهزًا"
+                  value=""
+                  onChange={(e) => {
+                    const t = VOICE_PROMPT_TEMPLATES.find((x) => x.id === e.target.value);
+                    if (t) setForm({ ...form, instructions: t.text });
+                  }}
+                  className="text-[12px] font-semibold text-primary bg-transparent border-0 focus:ring-0 cursor-pointer py-0 pe-6"
+                >
+                  <option value="">استخدم قالبًا جاهزًا</option>
+                  {VOICE_PROMPT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              )}
+            </div>
+            <Textarea
+              rows={6}
+              value={form.instructions}
+              disabled={!canManage}
+              maxLength={4000}
+              placeholder="مثال: أنت موظف خدمة عملاء لمتجر «X». ساعد المتصل في متابعة طلبه ومواعيد التوصيل. لا تذكر أسعارًا غير موجودة في مصادر المعرفة. إذا كان المتصل غاضبًا حوّله لموظف."
+              onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+            />
+            <p className="text-[12px] text-muted-light dark:text-muted-dark mt-1 flex justify-between gap-2">
+              <span>صِف دور المساعد، وما يجيب عنه، وما لا يقوله، ومتى يحوّل المكالمة.</span>
+              <span className="tabular-nums" dir="ltr">{form.instructions.length}/4000</span>
+            </p>
+          </div>
+          <div>
+            <p className="text-small font-medium mb-2">مصادر المعرفة</p>
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-small">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.useKnowledgeBase} disabled={!canManage} onChange={(e) => setForm({ ...form, useKnowledgeBase: e.target.checked })} />
+                قاعدة المعرفة
+                <span className="text-[12px] text-muted-light dark:text-muted-dark">({articleCount} مقالة)</span>
+              </label>
+              {integrations.map((i) => (
+                <label key={i.id} className="flex items-center gap-2 text-small">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-primary"
+                    checked={form.sources.includes(i.id)}
+                    disabled={!canManage}
+                    onChange={() => setForm((f) => ({ ...f, sources: f.sources.includes(i.id) ? f.sources.filter((x) => x !== i.id) : [...f.sources, i.id] }))}
+                  />
+                  {i.name}
+                  <span className="text-[12px] text-muted-light dark:text-muted-dark">مصدر بيانات</span>
+                </label>
+              ))}
+              {integrations.length === 0 && (
+                <p className="text-[12px] text-muted-light dark:text-muted-dark">
+                  اربط متجرك أو نظامك من <Link to="/integrations" className="text-primary font-semibold hover:underline">مصادر البيانات</Link> ليجيب المساعد عن الطلبات والعملاء.
+                </p>
+              )}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Select label="اللهجة" value={form.dialect} disabled={!canManage} onChange={(e) => setForm({ ...form, dialect: e.target.value as typeof form.dialect })}>
               {Object.entries(DIALECT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
