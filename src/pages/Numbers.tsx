@@ -26,6 +26,8 @@ import {
   Settings2,
   ShieldCheck,
   Wallet,
+  Lock,
+  Info,
 } from 'lucide-react';
 import { Button, Card, Drawer, Input, Modal, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -36,6 +38,10 @@ import {
   DIALECT_LABEL,
   VOICE_PROMPT_TEMPLATES,
   VOICE_AI,
+  defaultVoice,
+  voicesFor,
+  type VoiceAvailability,
+  type VoiceDialect,
   VOICE_FIELD_LABEL,
   type VoiceField,
   RECORDING,
@@ -1301,6 +1307,8 @@ function AnswererPicker({
   voice: boolean;
 }): JSX.Element {
   const agents = useDataStore((s) => s.agents);
+  const availability = voiceAvailability();
+  const aiBlocked = availability !== 'available';
   return (
     <div className="space-y-2">
       {voice && (
@@ -1314,11 +1322,12 @@ function AnswererPicker({
               <button
                 key={String(v)}
                 type="button"
+                disabled={v === true && aiBlocked}
                 onClick={() => onAi(v as boolean)}
-                className={cn('text-start rounded-xl border p-3 transition-colors', ai === v ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
+                className={cn('text-start rounded-xl border p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50', ai === v ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
               >
                 <span className="flex items-center gap-1.5 font-semibold text-small">{v ? <Bot className="h-4 w-4 text-violet-600" /> : <Phone className="h-4 w-4 text-primary" />} {t as string}</span>
-                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{d as string}</span>
+                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{v === true && aiBlocked ? VOICE_BLOCKED[availability as Exclude<VoiceAvailability, 'available'>].title : (d as string)}</span>
               </button>
             ))}
           </div>
@@ -1551,6 +1560,45 @@ function AiCallModal({ numberId, onClose }: { numberId: string; onClose: () => v
 }
 
 /** «المساعد الصوتي» tab: how it answers, a browser test call, and the calls it handled. */
+/**
+ * What the admin allows for the voice assistant. The demo can show the other states with
+ * `?ai=plan|off|suspended` in the address; the real value comes from the backend.
+ */
+function voiceAvailability(): VoiceAvailability {
+  const q = new URLSearchParams(window.location.search).get('ai');
+  return q === 'plan' || q === 'off' || q === 'suspended' ? q : VOICE_AI.availability;
+}
+
+const VOICE_BLOCKED: Record<Exclude<VoiceAvailability, 'available'>, { title: string; text: string }> = {
+  plan: { title: 'المساعد الصوتي غير متاح في باقتك', text: 'رقّ باقتك لتفعيل المساعد الصوتي بالذكاء الاصطناعي على أرقامك.' },
+  off: { title: 'المساعد الصوتي غير متاح حاليًا', text: 'الخدمة متوقفة مؤقتًا، والمكالمات على أرقامك ترن عند الموظف الاحتياطي لكل رقم.' },
+  suspended: { title: 'أوقفته الإدارة', text: 'أوقفت إدارة Qhub المساعد الصوتي لحسابك، والمكالمات ترن عند الموظف الاحتياطي لكل رقم. تواصل مع الدعم لإعادة تفعيله.' },
+};
+
+/** Plays the voice's sample greeting. The demo speaks it with the browser; the real sample is the admin's recorded one. */
+function useVoiceSample(): { playing: string | null; play: (voiceId: string, text: string) => void } {
+  const [playing, setPlaying] = useState<string | null>(null);
+  const showToast = useUIStore((s) => s.showToast);
+  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* none */ } }, []);
+  const play = (voiceId: string, text: string): void => {
+    const synth = window.speechSynthesis;
+    if (playing === voiceId) { synth?.cancel(); setPlaying(null); return; }
+    const v = VOICE_AI.voices.find((x) => x.id === voiceId);
+    if (!synth || !v) { showToast('العيّنة غير متاحة في هذا المتصفح', 'error'); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = v.dialect === 'egyptian' ? 'ar-EG' : 'ar-SA';
+    const ar = synth.getVoices().find((x) => x.lang.startsWith('ar'));
+    if (ar) u.voice = ar;
+    u.pitch = v.gender === 'female' ? 1.25 : 0.75;
+    u.onend = () => setPlaying(null);
+    u.onerror = () => setPlaying(null);
+    setPlaying(voiceId);
+    synth.speak(u);
+  };
+  return { playing, play };
+}
+
 function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean; canUse: boolean; onSettings: (id: string) => void }): JSX.Element {
   const settings = useNumbersStore((s) => s.voiceAgent);
   const save = useNumbersStore((s) => s.setVoiceAgent);
@@ -1570,6 +1618,27 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
   const callerOk = /^\+\d{8,15}$/.test(caller.replace(/\s/g, ''));
   const toggle = (k: VoiceField): void =>
     setForm((f) => ({ ...f, collect: f.collect.includes(k) ? f.collect.filter((x) => x !== k) : [...f.collect, k] }));
+  const navigate = useNavigate();
+  const sample = useVoiceSample();
+  const availability = voiceAvailability();
+  const setDialect = (dialect: VoiceDialect): void =>
+    setForm((f) => ({ ...f, dialect, voice: voicesFor(dialect).some((v) => v.id === f.voice) ? f.voice : defaultVoice(dialect) }));
+
+  if (availability !== 'available') {
+    const b = VOICE_BLOCKED[availability];
+    return (
+      <div className="rounded-card border border-border-light dark:border-border-dark p-8 text-center">
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10 text-violet-600">
+          {availability === 'plan' ? <Lock className="h-5 w-5" /> : <Bot className="h-5 w-5" />}
+        </div>
+        <p className="text-body font-bold">{b.title}</p>
+        <p className="mx-auto mt-1 max-w-md text-small text-muted-light dark:text-muted-dark">{b.text}</p>
+        {availability === 'plan' && (
+          <Button className="mt-4 text-white" onClick={() => navigate('/subscribe')}>ترقية الباقة</Button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -1580,6 +1649,7 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
           <p className="text-muted-light dark:text-muted-dark mt-0.5">
             يرحّب بالمتصل، ويفهم طلبه، ويجمع بياناته، ثم يلخّص المكالمة وتظهر في المحادثات. اختر الأرقام التي يرد عليها من إعدادات كل رقم.
             التكلفة {rateMoney(VOICE_AI.perMinUsd)} / دقيقة من رصيد الاتصالات، إضافة إلى دقيقة الخط (والتسجيل إن كان مفعّلًا).
+            أقصى مدة للمكالمة {VOICE_AI.maxCallMinutes} دقائق، وبعدها تتحوّل للموظف الاحتياطي. وحتى {VOICE_AI.maxConcurrentCalls} مكالمات في نفس الوقت.
           </p>
         </div>
       </div>
@@ -1588,6 +1658,11 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
         {/* Settings */}
         <section className="rounded-card border border-border-light dark:border-border-dark p-4 lg:p-5 space-y-4">
           <h3 className="text-body font-bold">إعدادات المساعد</h3>
+          <div className="rounded-lg bg-bg-light dark:bg-bg-dark px-3 py-2 text-small">
+            <p className="flex items-center gap-1.5 font-medium"><Info className="h-3.5 w-3.5 text-muted-light dark:text-muted-dark" /> رسالة الإفصاح</p>
+            <p className="mt-0.5">«{VOICE_AI.disclosure}»</p>
+            <p className="mt-0.5 text-[11.5px] text-muted-light dark:text-muted-dark">تُقال تلقائيًا في أول كل مكالمة قبل رسالة الترحيب، ولا يمكن تعديلها.</p>
+          </div>
           <Textarea label="رسالة الترحيب" rows={2} value={form.greeting} disabled={!canManage} onChange={(e) => setForm({ ...form, greeting: e.target.value })} />
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1611,13 +1686,13 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
               rows={6}
               value={form.instructions}
               disabled={!canManage}
-              maxLength={4000}
+              maxLength={VOICE_AI.maxInstructions}
               placeholder="مثال: أنت موظف خدمة عملاء لمتجر «X». ساعد المتصل في متابعة طلبه ومواعيد التوصيل. لا تذكر أسعارًا غير موجودة في مصادر المعرفة. إذا كان المتصل غاضبًا حوّله لموظف."
               onChange={(e) => setForm({ ...form, instructions: e.target.value })}
             />
             <p className="text-[12px] text-muted-light dark:text-muted-dark mt-1 flex justify-between gap-2">
               <span>صِف دور المساعد، وما يجيب عنه، وما لا يقوله، ومتى يحوّل المكالمة.</span>
-              <span className="tabular-nums" dir="ltr">{form.instructions.length}/4000</span>
+              <span className="tabular-nums" dir="ltr">{form.instructions.length}/{VOICE_AI.maxInstructions}</span>
             </p>
           </div>
           <div>
@@ -1648,14 +1723,57 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
               )}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Select label="اللهجة" value={form.dialect} disabled={!canManage} onChange={(e) => setForm({ ...form, dialect: e.target.value as typeof form.dialect })}>
-              {Object.entries(DIALECT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </Select>
-            <Select label="الصوت" value={form.voice} disabled={!canManage} onChange={(e) => setForm({ ...form, voice: e.target.value as typeof form.voice })}>
-              <option value="female">صوت نسائي</option>
-              <option value="male">صوت رجالي</option>
-            </Select>
+          <div>
+            <p className="text-small font-medium mb-1.5">اللهجة</p>
+            <div className="flex flex-wrap gap-1.5">
+              {VOICE_AI.dialects.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => setDialect(d)}
+                  className={cn('rounded-full border px-3 py-1 text-small font-medium', form.dialect === d ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
+                >
+                  {DIALECT_LABEL[d]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-small font-medium mb-1.5">الصوت</p>
+            <div className="grid grid-cols-2 gap-2">
+              {voicesFor(form.dialect).map((v) => {
+                const on = form.voice === v.id;
+                return (
+                  <div
+                    key={v.id}
+                    role="radio"
+                    aria-checked={on}
+                    tabIndex={0}
+                    onClick={() => canManage && setForm({ ...form, voice: v.id })}
+                    onKeyDown={(e) => { if (canManage && (e.key === 'Enter' || e.key === ' ')) setForm({ ...form, voice: v.id }); }}
+                    className={cn('flex items-center gap-2.5 rounded-xl border p-2.5', canManage && 'cursor-pointer', on ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
+                  >
+                    <button
+                      type="button"
+                      aria-label={sample.playing === v.id ? 'إيقاف العيّنة' : `استمع إلى ${v.name}`}
+                      onClick={(e) => { e.stopPropagation(); sample.play(v.id, form.greeting || 'أهلًا بك، كيف أقدر أساعدك اليوم؟'); }}
+                      className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-violet-500/10 text-violet-600 hover:bg-violet-500/20"
+                    >
+                      {sample.playing === v.id ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    </button>
+                    <span className="min-w-0">
+                      <span className="block text-small font-semibold">{v.name}</span>
+                      <span className="block text-[11.5px] text-muted-light dark:text-muted-dark">
+                        {v.gender === 'female' ? 'صوت نسائي' : 'صوت رجالي'}{v.isDefault ? ' · افتراضي' : ''}
+                      </span>
+                    </span>
+                    {on && <Check className="ms-auto h-4 w-4 flex-none text-primary" />}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[12px] text-muted-light dark:text-muted-dark mt-1">اضغط ▶ لسماع رسالة الترحيب بالصوت.</p>
           </div>
           <div>
             <p className="text-small font-medium mb-2">البيانات التي يجمعها من المتصل</p>

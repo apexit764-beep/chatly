@@ -179,7 +179,51 @@ export const RECORDING = { perMinUsd: 0.005, retentionDays: 90 };
  * own minute. It covers the voice platform and the language model, and is charged from
  * «رصيد الاتصالات» with the call.
  */
-export const VOICE_AI = { perMinUsd: 0.12 };
+export type VoiceDialect = 'gulf' | 'egyptian' | 'levantine' | 'msa';
+export interface VoiceOption {
+  id: string;
+  name: string;
+  gender: 'female' | 'male';
+  dialect: VoiceDialect;
+  /** The dialect's default voice, set by the admin. */
+  isDefault: boolean;
+}
+/**
+ * «الإتاحة»: what the admin allows (read from the backend). `available`, not on the client's plan,
+ * switched off for everyone, or stopped for this client by the admin.
+ */
+export type VoiceAvailability = 'available' | 'plan' | 'off' | 'suspended';
+/**
+ * Set by the admin («الأرقام والاتصالات» ← «المساعد الصوتي»): the minute price (ElevenLabs cost +
+ * margin), the dialects and voices clients may pick, the limits and the disclosure line. The client
+ * never sees the voice provider or its voice ids.
+ */
+export const VOICE_AI = {
+  perMinUsd: 0.12,
+  availability: 'available' as VoiceAvailability,
+  dialects: ['gulf', 'egyptian', 'levantine', 'msa'] as VoiceDialect[],
+  voices: [
+    { id: 'v_layla', name: 'ليلى', gender: 'female', dialect: 'gulf', isDefault: true },
+    { id: 'v_fahad', name: 'فهد', gender: 'male', dialect: 'gulf', isDefault: false },
+    { id: 'v_nour', name: 'نور', gender: 'female', dialect: 'egyptian', isDefault: true },
+    { id: 'v_karim', name: 'كريم', gender: 'male', dialect: 'egyptian', isDefault: false },
+    { id: 'v_reem', name: 'ريم', gender: 'female', dialect: 'levantine', isDefault: true },
+    { id: 'v_sami', name: 'سامي', gender: 'male', dialect: 'levantine', isDefault: false },
+    { id: 'v_salma', name: 'سلمى', gender: 'female', dialect: 'msa', isDefault: true },
+    { id: 'v_omar', name: 'عمر', gender: 'male', dialect: 'msa', isDefault: false },
+  ] as VoiceOption[],
+  maxInstructions: 4000,
+  maxCallMinutes: 10,
+  maxConcurrentCalls: 3,
+  disclosure: 'هذه المكالمة يرد عليها مساعد آلي وقد تُسجَّل لأغراض الجودة.',
+};
+
+export const voicesFor = (dialect: VoiceDialect): VoiceOption[] => VOICE_AI.voices.filter((v) => v.dialect === dialect);
+export const defaultVoice = (dialect: VoiceDialect): string => (voicesFor(dialect).find((v) => v.isDefault) ?? voicesFor(dialect)[0])?.id ?? '';
+/** A saved voice the admin no longer offers (or the old «female»/«male») falls back to the dialect's default. */
+export function validVoice(dialect: VoiceDialect, voice: string): string {
+  return voicesFor(dialect).some((v) => v.id === voice) ? voice : defaultVoice(dialect);
+}
 
 /** What the assistant can collect from the caller. */
 export type VoiceField = 'caller_name' | 'caller_phone' | 'request_reason' | 'urgency' | 'preferred_callback_time' | 'language_dialect';
@@ -198,8 +242,9 @@ export interface VoiceAgentSettings {
   /** Knowledge it answers from: the knowledge base and/or connected data sources (integration ids). */
   useKnowledgeBase: boolean;
   sources: string[];
-  dialect: 'gulf' | 'egyptian' | 'levantine' | 'msa';
-  voice: 'female' | 'male';
+  dialect: VoiceDialect;
+  /** One of the voices the admin offers for the dialect (VOICE_AI.voices). */
+  voice: string;
   collect: VoiceField[];
   /** Hand the call to the number's backup agent when the caller asks for a person. */
   transferOnRequest: boolean;
@@ -410,7 +455,7 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
       useKnowledgeBase: true,
       sources: [],
       dialect: 'gulf',
-      voice: 'female',
+      voice: 'v_layla',
       collect: ['caller_name', 'caller_phone', 'request_reason', 'urgency', 'preferred_callback_time', 'language_dialect'],
       transferOnRequest: true,
       transferUrgent: false,
@@ -424,7 +469,10 @@ function load(): ReturnType<typeof seed> {
     if (raw) {
       const base = seed();
       const saved = JSON.parse(raw) as Partial<typeof base>;
-      return { ...base, ...saved, voiceAgent: { ...base.voiceAgent, ...(saved.voiceAgent ?? {}) } };
+      const va = { ...base.voiceAgent, ...(saved.voiceAgent ?? {}) };
+      if (!VOICE_AI.dialects.includes(va.dialect)) va.dialect = VOICE_AI.dialects[0];
+      va.voice = validVoice(va.dialect, va.voice);
+      return { ...base, ...saved, voiceAgent: va };
     }
   } catch {
     /* seed */
