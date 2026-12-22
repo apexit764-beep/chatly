@@ -139,7 +139,7 @@ export default function NumbersCheckout(): JSX.Element {
               {order.kind !== 'topup' && (
                 <div className="flex justify-between">
                   <span className="opacity-80">التجديد</span>
-                  <span className="font-semibold">شهريًا من رصيد الاتصالات</span>
+                  <span className="font-semibold">شهريًا من بطاقتك</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-white/20 pt-2.5 text-body font-bold">

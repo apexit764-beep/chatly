@@ -12,14 +12,15 @@ import examples from 'libphonenumber-js/examples.mobile.json';
  * under one master account, one sub-account per client, and resells them: the admin sets every sale
  * price (provider cost + margin, or a fixed price per country). The client never sees the provider.
  *
- * Money: the monthly rental of each number and every minute / SMS are taken from one prepaid
- * «رصيد الاتصالات» (separate from the assistant balance). Prices are stored in USD and shown in the
+ * Money: the monthly rental of each number is paid by card (first month and every renewal); every
+ * minute / SMS / recording / assistant minute is taken from one prepaid «رصيد الاتصالات» (separate
+ * from the assistant balance) — the balance never pays rentals. Prices are stored in USD and shown in the
  * client's currency. Mock data here; the backend owns all of it on staging.
  *
  * Paying: buying a number (its first month) is a card payment, the same flow as a plan — the saved
  * default card is charged; with no usable card the client goes to the Paymob checkout. A number that
- * needs documents is reserved free, and is paid for once they're approved. Renewals and usage come out
- * of the balance; a renewal the balance can't cover is charged to the default card.
+ * needs documents is reserved free, and is paid for once they're approved. Renewals are charged to the
+ * default card; a renewal the card can't pay suspends the number until the client pays it.
  */
 
 export type NumberType = 'local' | 'mobile' | 'tollfree';
@@ -45,7 +46,7 @@ export const STATUS_LABEL: Record<NumberStatus, string> = {
   pending_docs: 'بانتظار المستندات',
   in_review: 'المستندات قيد المراجعة',
   pending_payment: 'بانتظار الدفع',
-  suspended: 'موقوف — رصيد غير كافٍ',
+  suspended: 'موقوف — تعذّر دفع الإيجار',
 };
 
 /** What the admin offers for one number type in one country. */
@@ -153,6 +154,8 @@ export const NUMBER_COUNTRIES: NumberCountry[] = getCountries()
  * prices that override it for that country.
  */
 export const DEFAULT_RATE = { callUsd: 0.25, smsUsd: 0.12 };
+/** The cheapest call minute: a balance below it can't cover one minute, so it counts as empty. */
+export const minMinuteUsd = (): number => Math.min(DEFAULT_RATE.callUsd, ...Object.values(DEST_RATES).map((r) => r.callUsd));
 /** Per-country overrides of the unified price. */
 export const DEST_RATES: Record<string, { callUsd: number; smsUsd: number }> = {
   US: { callUsd: 0.02, smsUsd: 0.012 },
@@ -316,7 +319,11 @@ export interface CountryDocs {
 
 interface NumbersState {
   balance: number;
+  /** Auto top-up: when the balance runs out (can't cover one minute), charge `amountUsd` to the default card. */
   autoRecharge: { on: boolean; belowUsd: number; amountUsd: number };
+  /** Why the «رصيد الاتصالات نفد» popup is open (not persisted). */
+  balanceAlert: null | 'empty' | 'call_blocked' | 'call_cut';
+  setBalanceAlert: (v: NumbersState['balanceAlert']) => void;
   numbers: OwnedNumber[];
   logs: CommLog[];
   tx: NumbersTx[];
@@ -346,7 +353,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v5';
+const STORAGE_KEY = 'qhub_numbers_v6';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -381,10 +388,7 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
     },
   ];
   const tx: NumbersTx[] = [
-    { id: 't0', at: iso(-41), kind: 'topup', usd: 25, note: 'شحن رصيد — Visa •••• 4242' },
-    { id: 't1', at: iso(-40), kind: 'rental', usd: -1.5, note: 'إيجار +14155550142 — شهر' },
-    { id: 't2', at: iso(-12), kind: 'rental', usd: -2.5, note: 'إيجار +447700900318 — شهر' },
-    { id: 't3', at: iso(-10), kind: 'rental', usd: -1.5, note: 'إيجار +14155550142 — تجديد' },
+    { id: 't0', at: iso(-41), kind: 'topup', usd: 10, note: 'شحن رصيد — Visa •••• 4242' },
     { id: 't4', at: iso(-0.3), kind: 'call', usd: -0.36, note: 'مكالمة إلى +96891234567 — 2 د' },
     { id: 't5', at: iso(-0.1), kind: 'call', usd: -0.072, note: 'مكالمة واردة من +12125550188 — 4 د + تسجيل', split: { callUsd: 0.052, recordingUsd: 0.02 } },
     { id: 't7', at: iso(-0.2), kind: 'call', usd: -0.42, note: 'مكالمة واردة من +447700900611 — 3 د · المساعد الصوتي + تسجيل', split: { callUsd: 0.045, aiUsd: 0.36, recordingUsd: 0.015 } },
@@ -438,7 +442,9 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
   const charge = (usd: number, kind: NumbersTx['kind'], note: string, split?: NumbersTx['split']): void => {
     set((s) => ({ balance: r4(s.balance - usd), tx: [{ id: uid('t'), at: iso(), kind, usd: -usd, note, split }, ...s.tx] }));
     const { autoRecharge, balance } = get();
-    if (autoRecharge.on && balance < autoRecharge.belowUsd) get().topUp(autoRecharge.amountUsd, 'شحن تلقائي — Visa •••• 4242');
+    if (balance >= minMinuteUsd()) return;
+    if (autoRecharge.on) get().topUp(autoRecharge.amountUsd, 'شحن تلقائي — Visa •••• 4242');
+    else if (!get().balanceAlert) set({ balanceAlert: 'empty' });
   };
   /** Docs approved: every number reserved in this country now waits for its first-month payment. */
   const activateCountry = (country: string): void => {
@@ -499,15 +505,10 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     },
     topUp: (usd, note) => {
       set((s) => ({ balance: r4(s.balance + usd), tx: [{ id: uid('t'), at: iso(), kind: 'topup', usd, note: note ?? 'شحن رصيد — Visa •••• 4242' }, ...s.tx] }));
-      // A suspended number restarts once the balance covers its rental.
-      get()
-        .numbers.filter((n) => n.status === 'suspended' && get().balance >= n.monthlyUsd)
-        .forEach((n) => {
-          charge(n.monthlyUsd, 'rental', `إيجار ${n.e164} — شهر`);
-          set((s) => ({ numbers: s.numbers.map((x) => (x.id === n.id ? { ...x, status: 'active', renewsAt: iso(30) } : x)) }));
-        });
       save();
     },
+    balanceAlert: null,
+    setBalanceAlert: (v) => set({ balanceAlert: v }),
     setAutoRecharge: (v) => {
       set({ autoRecharge: v });
       save();

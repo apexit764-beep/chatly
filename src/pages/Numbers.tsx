@@ -39,6 +39,7 @@ import {
   VOICE_FIELD_LABEL,
   type VoiceField,
   RECORDING,
+  minMinuteUsd,
   STATUS_LABEL,
   TYPE_HINT,
   TYPE_LABEL,
@@ -134,7 +135,8 @@ export default function Numbers(): JSX.Element {
   const monthly = s.numbers.filter((n) => n.status === 'active').reduce((a, n) => a + n.monthlyUsd, 0);
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const usage = -s.tx.filter((t) => (t.kind === 'call' || t.kind === 'sms') && Date.parse(t.at) >= monthStart).reduce((a, t) => a + t.usd, 0);
-  const low = s.balance < 5;
+  const low = s.balance < minMinuteUsd();
+  const [autoPreset, setAutoPreset] = useState(false);
 
   const tabs: [Tab, string, number | null][] = [
     ['mine', 'أرقامي', s.numbers.length],
@@ -164,7 +166,7 @@ export default function Numbers(): JSX.Element {
                 <Wallet className="h-3.5 w-3.5" /> رصيد الاتصالات
               </p>
               <p className="text-h2 font-extrabold tabular-nums mt-0.5">{moneyExact(s.balance)}</p>
-              <p className={cn('text-[11px] mt-0.5', low ? 'text-amber-200 font-semibold' : 'opacity-75')}>{low ? 'الرصيد منخفض' : 'رصيد واحد تسحب منه كل أرقامك'}</p>
+              <p className={cn('text-[11px] mt-0.5', low ? 'text-amber-200 font-semibold' : 'opacity-75')}>{low ? 'الرصيد لا يكفي لدقيقة واحدة' : 'للمكالمات والرسائل من كل أرقامك'}</p>
             </div>
             {canManage && (
               <button type="button" onClick={() => setTopUpOpen(true)} className="h-10 px-4 rounded-full bg-white text-primary text-small font-bold inline-flex items-center gap-1.5 hover:bg-white/90">
@@ -196,7 +198,7 @@ export default function Numbers(): JSX.Element {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <MiniStat label="الأرقام المفعّلة" value={`${active.length} من ${s.numbers.length}`} />
-        <MiniStat label="الإيجار الشهري" value={moneyExact(monthly)} hint="يُخصم من رصيد الاتصالات عند تجديد كل رقم" />
+        <MiniStat label="الإيجار الشهري" value={moneyExact(monthly)} hint="يُدفع من بطاقتك عند تجديد كل رقم" />
         <MiniStat label="استهلاك هذا الشهر" value={moneyExact(usage)} hint="المكالمات والرسائل" />
       </div>
 
@@ -247,8 +249,15 @@ export default function Numbers(): JSX.Element {
         </div>
       </Card>
 
-      <TopUpModal open={topUpOpen} onClose={() => setTopUpOpen(false)} />
-      {dial.open && <Dialer from={dial.from} initialTo={dial.to} initialMode={dial.mode} onClose={() => setDial({ open: false })} onTopUp={() => setTopUpOpen(true)} />}
+      <TopUpModal open={topUpOpen} autoPreset={autoPreset} onClose={() => { setTopUpOpen(false); setAutoPreset(false); }} />
+      <BalanceAlertModal
+        canTopUp={canManage}
+        onTopUp={(auto) => {
+          setAutoPreset(auto);
+          setTopUpOpen(true);
+        }}
+      />
+      {dial.open && <Dialer from={dial.from} initialTo={dial.to} initialMode={dial.mode} onClose={() => setDial({ open: false })} />}
       <NumberSettings id={settingsId} onClose={() => setSettingsId(null)} />
       <DocsModal country={docsFor} onClose={() => setDocsFor(null)} />
     </div>
@@ -361,7 +370,18 @@ function MyNumbers({
                   ادفع {moneyExact(n.monthlyUsd)} وفعّل
                 </Button>
               )}
-              {n.status === 'suspended' && <span className="text-[12px] text-danger">اشحن الرصيد ويتفعّل الرقم تلقائيًا.</span>}
+              {n.status === 'suspended' && canManage && (
+                <>
+                  <span className="text-[12px] text-danger">تعذّر دفع الإيجار من بطاقتك.</span>
+                  <Button
+                    size="sm"
+                    className="text-white"
+                    onClick={() => pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم دفع الإيجار وإعادة تفعيل الرقم')}
+                  >
+                    ادفع {moneyExact(n.monthlyUsd)} وأعد التفعيل
+                  </Button>
+                </>
+              )}
               <div className="ms-auto flex items-center gap-1.5">
                 {n.status === 'active' && canUse && (
                   <IconAction label="اتصال" onClick={() => onCall(n.id, 'call')}><Phone className="h-4 w-4" /></IconAction>
@@ -653,12 +673,12 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
               <Row k="الرقم" v={<Ltr>{confirm}</Ltr>} />
               <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[type]}`} />
               <Row k="الإيجار" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
-              <Row k="التجديد" v="شهريًا من رصيد الاتصالات" />
+              <Row k="التجديد" v="شهريًا من بطاقتك" />
             </div>
             <p className="text-muted-light dark:text-muted-dark">
               {needsDocs
                 ? 'لن يُخصم شيء الآن — بعد اعتماد المستندات تدفع الشهر الأول ويتفعّل الرقم.'
-                : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من رصيد الاتصالات.'}
+                : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من نفس البطاقة.'}
             </p>
             <AnswererPicker ai={answerAi} onAi={setAnswerAi} agentId={agentId} onAgent={setAgentId} voice={offer.caps.includes('voice')} />
             {offer.caps.includes('voice') && <RecordToggle checked={record} onChange={setRecord} />}
@@ -816,7 +836,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3">
             <span>
               <span className="block text-body font-semibold">تجديد تلقائي</span>
-              <span className="block text-[12px] text-muted-light dark:text-muted-dark">يُخصم {moneyExact(n.monthlyUsd)} من رصيد الاتصالات كل شهر</span>
+              <span className="block text-[12px] text-muted-light dark:text-muted-dark">يُدفع {moneyExact(n.monthlyUsd)} من بطاقتك كل شهر</span>
             </span>
             <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="h-5 w-5 accent-primary" />
           </label>
@@ -837,16 +857,15 @@ function Dialer({
   initialTo,
   initialMode,
   onClose,
-  onTopUp,
 }: {
   from?: string;
   initialTo?: string;
   initialMode?: 'call' | 'sms';
   onClose: () => void;
-  onTopUp: () => void;
 }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers.filter((n) => n.status === 'active'));
   const balance = useNumbersStore((s) => s.balance);
+  const setBalanceAlert = useNumbersStore((s) => s.setBalanceAlert);
   const logCall = useNumbersStore((s) => s.logCall);
   const sendSms = useNumbersStore((s) => s.sendSms);
   const showToast = useUIStore((s) => s.showToast);
@@ -881,17 +900,14 @@ function Dialer({
   // Stop the call when the balance can't cover the next minute.
   useEffect(() => {
     if (secs !== null && secs > 0 && secs % 60 === 0 && balance - live < rate.callUsd) {
-      showToast('انتهى رصيد الاتصالات — تم إنهاء المكالمة', 'error');
       end();
+      setBalanceAlert('call_cut');
     }
   }, [secs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = (): void => {
     if (!valid || !fromNum) return;
-    if (balance < rate.callUsd) {
-      showToast('رصيد الاتصالات لا يكفي لدقيقة واحدة', 'error');
-      return onTopUp();
-    }
+    if (balance < rate.callUsd) return setBalanceAlert('call_blocked');
     setSecs(0);
     timer.current = window.setInterval(() => setSecs((x) => (x === null ? null : x + 1)), 1000);
   };
@@ -965,6 +981,7 @@ function Dialer({
               onClick={() => {
                 if (!fromNum) return;
                 const err = sendSms(fromNum.id, toClean, text);
+                if (err === 'رصيد الاتصالات غير كافٍ') return setBalanceAlert('call_blocked');
                 if (err) return showToast(err, 'error');
                 showToast('تم إرسال الرسالة', 'success');
                 setText('');
@@ -980,7 +997,7 @@ function Dialer({
 }
 
 /* ── شحن الرصيد ─────────────────────────────────────────────────────── */
-function TopUpModal({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
+function TopUpModal({ open, onClose, autoPreset = false }: { open: boolean; onClose: () => void; autoPreset?: boolean }): JSX.Element {
   const topUp = useNumbersStore((s) => s.topUp);
   const auto = useNumbersStore((s) => s.autoRecharge);
   const setAuto = useNumbersStore((s) => s.setAutoRecharge);
@@ -994,7 +1011,7 @@ function TopUpModal({ open, onClose }: { open: boolean; onClose: () => void }): 
     if (open) {
       setPick(null);
       setCustom('');
-      setAutoOn(auto.on);
+      setAutoOn(auto.on || autoPreset);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const min = priceLocal(NUMBERS_TOPUP.minUsd, c);
@@ -1058,7 +1075,7 @@ function TopUpModal({ open, onClose }: { open: boolean; onClose: () => void }): 
           <span>
             <span className="block text-body font-semibold">شحن تلقائي</span>
             <span className="block text-[12px] text-muted-light dark:text-muted-dark">
-              لما الرصيد يقل عن {moneyExact(auto.belowUsd)} يُشحن {moneyExact(auto.amountUsd)} من {card ? cardLabel(card) : 'بطاقتك'}
+              عند نفاد الرصيد (لا يكفي لدقيقة اتصال) يُشحن {moneyExact(auto.amountUsd)} من {card ? cardLabel(card) : 'بطاقتك'}
             </span>
           </span>
           <input type="checkbox" checked={autoOn} onChange={(e) => setAutoOn(e.target.checked)} className="h-5 w-5 accent-primary" />
@@ -1738,5 +1755,58 @@ function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean;
       </div>
       <CallDetailsModal logId={details} onClose={() => setDetails(null)} canDownload={canManage} />
     </div>
+  );
+}
+
+/** «رصيد الاتصالات نفد» — opens when the balance can't cover one minute, a call is refused, or a call is cut. */
+function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: (auto: boolean) => void }): JSX.Element {
+  const reason = useNumbersStore((s) => s.balanceAlert);
+  const close = useNumbersStore((s) => s.setBalanceAlert);
+  const balance = useNumbersStore((s) => s.balance);
+  const autoOn = useNumbersStore((s) => s.autoRecharge.on);
+  const lead =
+    reason === 'call_blocked'
+      ? 'لا يمكن إتمام العملية: رصيدك لا يكفي.'
+      : reason === 'call_cut'
+        ? 'انتهت المكالمة لأن رصيد الاتصالات نفد.'
+        : 'رصيدك لم يعد يكفي لدقيقة اتصال واحدة.';
+  const go = (auto: boolean): void => {
+    close(null);
+    onTopUp(auto);
+  };
+  return (
+    <Modal
+      open={!!reason}
+      onClose={() => close(null)}
+      title="رصيد الاتصالات نفد"
+      size="md"
+      footer={
+        canTopUp ? (
+          <>
+            <Button variant="secondary" onClick={() => close(null)}>لاحقًا</Button>
+            {!autoOn && <Button variant="secondary" onClick={() => go(true)}>فعّل الشحن التلقائي</Button>}
+            <Button className="text-white" onClick={() => go(false)}><Plus className="h-4 w-4" /> اشحن الرصيد</Button>
+          </>
+        ) : (
+          <Button variant="secondary" onClick={() => close(null)}>حسنًا</Button>
+        )
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex items-center gap-3 rounded-xl bg-danger/10 p-3">
+          <Wallet className="h-5 w-5 text-danger flex-shrink-0" />
+          <div>
+            <p className="text-small font-semibold">{lead}</p>
+            <p className="text-[12px] text-muted-light dark:text-muted-dark">الرصيد الحالي: <b className="tabular-nums">{moneyExact(Math.max(0, balance))}</b></p>
+          </div>
+        </div>
+        <ul className="list-disc ps-5 space-y-1 text-small text-muted-light dark:text-muted-dark">
+          <li>لن تتمكن من إجراء مكالمات أو إرسال رسائل.</li>
+          <li>المكالمات الواردة وردود المساعد الصوتي تتوقف حتى تشحن الرصيد.</li>
+          <li>أرقامك تبقى مفعّلة، فإيجارها يُدفع من بطاقتك.</li>
+        </ul>
+        {!canTopUp && <p className="text-[12px] text-muted-light dark:text-muted-dark">تواصل مع مسؤول الحساب لشحن الرصيد.</p>}
+      </div>
+    </Modal>
   );
 }
