@@ -307,6 +307,7 @@ function MyNumbers({
       : n.route.kind === 'ai'
         ? `المساعد الصوتي (AI)${agents.find((a) => a.id === n.route.id) ? ` · احتياطي: ${agents.find((a) => a.id === n.route.id)!.name}` : ''}`
         : (n.route.kind === 'agent' && agents.find((a) => a.id === n.route.id)?.name) || 'لم يُحدَّد موظف';
+  const navigate = useNavigate();
   const pay = usePay();
   const activatePaid = useNumbersStore((s) => s.activatePaid);
   const [incoming, setIncoming] = useState<OwnedNumber | null>(null);
@@ -378,9 +379,9 @@ function MyNumbers({
                   <Button
                     size="sm"
                     className="text-white"
-                    onClick={() => pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم دفع الإيجار وإعادة تفعيل الرقم')}
+                    onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}
                   >
-                    ادفع {moneyExact(n.monthlyUsd)} وأعد التفعيل
+                    انتقل للدفع
                   </Button>
                 </>
               )}

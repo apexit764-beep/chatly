@@ -11,7 +11,7 @@ import { cn } from '@/utils/cn';
 /** What is being paid for on the Paymob checkout — a number's first month, or a balance top-up. */
 export type NumbersOrder =
   | { kind: 'buy'; usd: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
-  | { kind: 'pay'; usd: number; numberId: string; e164: string }
+  | { kind: 'pay'; usd: number; numberId: string; e164: string; /** A suspended number's missed renewal. */ renewal?: boolean }
   | { kind: 'topup'; usd: number };
 
 type Step = 'checkout' | 'processing' | 'success' | 'failed';
@@ -41,7 +41,8 @@ export default function NumbersCheckout(): JSX.Element {
   const saved = cards.find((c) => c.id === selectedId);
   const local = order.usd * currency.rate;
 
-  const title = order.kind === 'topup' ? 'شحن رصيد الاتصالات' : 'شراء رقم — الشهر الأول';
+  const renewal = order.kind === 'pay' && !!order.renewal;
+  const title = order.kind === 'topup' ? 'شحن رصيد الاتصالات' : renewal ? 'تجديد إيجار رقم — شهر' : 'شراء رقم — الشهر الأول';
   const pay = (): void => {
     if (newInvalid) return;
     setStep('processing');
@@ -77,7 +78,7 @@ export default function NumbersCheckout(): JSX.Element {
           <div className="h-20 w-20 rounded-full bg-success/15 text-success flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="h-10 w-10" />
           </div>
-          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : 'تم الشراء وتفعيل الرقم'}</h2>
+          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الإيجار وإعادة تفعيل الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
           <p className="text-body text-muted-light dark:text-muted-dark mb-5">
             {order.kind === 'topup' ? `أُضيف ${moneyExact(order.usd)} إلى رصيد الاتصالات.` : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
           </p>
