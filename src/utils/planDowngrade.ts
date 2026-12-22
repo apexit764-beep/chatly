@@ -4,7 +4,7 @@ import { channelTypeAllowed } from '@/utils/planChannels';
 export const isOwner = (a: Agent): boolean => a.roleId === 'role_owner';
 
 /** Staff who hold a seat: everyone not already suspended. */
-export const seatedAgents = (agents: Agent[]): Agent[] => agents.filter((a) => a.invitationStatus !== 'suspended');
+export const seatedAgents = (agents: Agent[]): Agent[] => agents.filter((a) => !a.isAi && a.invitationStatus !== 'suspended');
 
 /** Channels that count against the plan: everything a downgrade has not already stopped. */
 export const runningChannels = (channels: Channel[]): Channel[] => channels.filter((c) => !c.planSuspended);

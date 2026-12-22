@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@components/layout/AppShell';
 import { ProtectedRoute } from '@components/layout/ProtectedRoute';
 import { AdminShell } from '@components/admin/AdminShell';
+import '@/store/useAiAgentsStore';
 import { getAppMode } from '@/utils/mode';
 
 // Client-side pages
@@ -18,6 +19,7 @@ const CampaignTemplates = lazy(() => import('@pages/CampaignTemplates'));
 const Team = lazy(() => import('@pages/Team'));
 const AgentDetail = lazy(() => import('@pages/AgentDetail'));
 const Roles = lazy(() => import('@pages/Roles'));
+const AiAgentEditor = lazy(() => import('@/pages/AiAgentEditor'));
 const Channels = lazy(() => import('@pages/Channels'));
 const ChannelDetail = lazy(() => import('@pages/ChannelDetail'));
 const Departments = lazy(() => import('@pages/Departments'));
@@ -124,6 +126,7 @@ export default function App(): JSX.Element {
           <Route path="/templates" element={<Navigate to="/settings?tab=savedReplies" replace />} />
           <Route path="/team" element={<Team />} />
           <Route path="/team/roles" element={<Roles />} />
+          <Route path="/team/ai/:id" element={<AiAgentEditor />} />
           <Route path="/team/:agentId" element={<AgentDetail />} />
           <Route path="/numbers" element={<Numbers />} />
           <Route path="/numbers/checkout" element={<NumbersCheckout />} />

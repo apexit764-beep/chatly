@@ -194,6 +194,8 @@ export interface Agent {
   workingHours?: WorkingHours;
   /** Hide customer phone numbers from this agent */
   hidePhoneNumbers?: boolean;
+  /** An AI staff member («الموظفون الأذكياء»); its settings live in useAiAgentsStore. */
+  isAi?: boolean;
 }
 
 export interface Contact {
@@ -514,6 +516,8 @@ export interface Plan {
      * قيمة ذات معنى لا حدٌّ فارغ.
      */
     otpMessages: number;
+    /** AI staff members («الموظفون الأذكياء») the plan allows, set by the admin. `-1` = unlimited. */
+    aiAgents?: number;
   };
   /** Legacy single monthly value; read through `planFreeTokens`. */
   freeTokens?: number;

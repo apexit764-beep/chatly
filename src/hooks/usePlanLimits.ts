@@ -6,6 +6,7 @@ import { billableRequests, useDeveloperStore } from '@/store/useDeveloperStore';
 import { VIDEO_DEMO } from '@/config/videoDemo';
 import { runningChannels, seatedAgents } from '@/utils/planDowngrade';
 import type { Conversation } from '@/types';
+import { aiAgentLimit } from '@/utils/aiAgents';
 
 const CURRENT_CLIENT_ID = 'client_1';
 
@@ -16,6 +17,10 @@ export interface PlanLimitState {
   channelsReached: boolean;
   /** بلغ عدد الموظفين حد الباقة */
   agentsReached: boolean;
+  /** الموظفون الأذكياء: المستخدم والحد (`-1` بلا حد) وبلوغه */
+  aiAgentsUsed: number;
+  aiAgentsLimit: number;
+  aiAgentsReached: boolean;
   /** المحادثات التي تجاوزت الحصة — تُقفل بصرياً في صندوق الوارد */
   lockedConversationIds: Set<string>;
   /** رسائل التحقق المُستهلكة من الحصة هذا الشهر — المفاتيح الحقيقية فقط */
@@ -83,6 +88,9 @@ export function usePlanLimits(): PlanLimitState {
         conversationsReached: false,
         channelsReached: false,
         agentsReached: false,
+        aiAgentsUsed: 0,
+        aiAgentsLimit: 0,
+        aiAgentsReached: true,
         lockedConversationIds: new Set<string>(),
         otpUsed: 0,
         otpLimit: 0,
@@ -119,6 +127,9 @@ export function usePlanLimits(): PlanLimitState {
       channelsReached: VIDEO_DEMO ? false : reached(runningChannels(channels).length, plan.limits.channels),
       // Staff and channels a downgrade stopped hold no seat until an upgrade brings them back.
       agentsReached: reached(seatedAgents(agents).length, plan.limits.agents),
+      aiAgentsUsed: agents.filter((a) => a.isAi).length,
+      aiAgentsLimit: aiAgentLimit(plan),
+      aiAgentsReached: reached(agents.filter((a) => a.isAi).length, aiAgentLimit(plan)),
       lockedConversationIds: new Set(overQuota.map((c) => c.id)),
       otpUsed,
       otpLimit,

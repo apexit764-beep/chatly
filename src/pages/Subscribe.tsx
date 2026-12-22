@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { aiAgentLimit } from '@/utils/aiAgents';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Check,
@@ -517,6 +518,7 @@ export default function Subscribe(): JSX.Element {
                   {([
                     ['القنوات المتصلة', (p: Plan) => limitLabel(p.limits.channels)],
                     ['عدد الموظفين', (p: Plan) => limitLabel(p.limits.agents)],
+                    ['الموظفون الأذكياء', (p: Plan) => (aiAgentLimit(p) === 0 ? '—' : limitLabel(aiAgentLimit(p)))],
                     ['المحادثات شهرياً', (p: Plan) => limitLabel(p.limits.conversations)],
                     ['جهات الاتصال', (p: Plan) => limitLabel(p.limits.contacts)],
                     // «—» لا «0»: الباقة لا تتضمّن الخدمة، وليست حصةً صفرية.

@@ -22,6 +22,7 @@ import {
   LayoutGrid,
   List,
   MessageSquare,
+  Bot,
 } from 'lucide-react';
 import {
   Avatar,
@@ -43,9 +44,13 @@ import { cn } from '@/utils/cn';
 import type { Agent, InvitationStatus } from '@/types';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import { PlanLimitModal } from '@components/billing/PlanLimitModal';
+import { AiAgentsTab } from '@components/team/AiAgentsTab';
 
 export default function Team(): JSX.Element {
-  const agents = useDataStore((s) => s.agents);
+  const allAgents = useDataStore((s) => s.agents);
+  // AI agents have their own tab; this list is the people.
+  const agents = useMemo(() => allAgents.filter((a) => !a.isAi), [allAgents]);
+  const aiCount = allAgents.length - agents.length;
   const channels = useDataStore((s) => s.channels);
   const departments = useDataStore((s) => s.departments);
   const conversations = useDataStore((s) => s.conversations);
@@ -222,6 +227,7 @@ export default function Team(): JSX.Element {
   };
   // The agent page sends «تعديل» here as ?edit=<id>; open that agent's form once.
   const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'ai' ? 'ai' : 'people';
   const editParam = searchParams.get('edit');
   useEffect(() => {
     if (!editParam) return;
@@ -341,17 +347,36 @@ export default function Team(): JSX.Element {
           >
             <Shield className="h-4 w-4" /> {t('الأدوار والصلاحيات')}
           </Link>
-          <button
-            onClick={openInvite}
-            className="h-10 px-4 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium flex items-center gap-2"
-          >
-            <Send className="h-4 w-4" /> {t('دعوة موظف')}
-          </button>
+          {tab === 'people' && (
+            <button
+              onClick={openInvite}
+              className="h-10 px-4 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium flex items-center gap-2"
+            >
+              <Send className="h-4 w-4" /> {t('دعوة موظف')}
+            </button>
+          )}
         </div>
       </div>
 
+      <div className="flex w-fit gap-1 rounded-full border border-border-light bg-white p-1 dark:border-border-dark dark:bg-surface-dark">
+        {([['people', 'الموظفون', agents.length], ['ai', 'الموظفون الأذكياء', aiCount]] as const).map(([k, label, count]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setSearchParams(k === 'ai' ? { tab: 'ai' } : {}, { replace: true })}
+            className={cn('flex h-9 items-center gap-1.5 rounded-full px-4 text-small font-semibold transition-colors', tab === k ? 'bg-primary text-white' : 'text-muted-light hover:text-current dark:text-muted-dark')}
+          >
+            {k === 'ai' && <Bot className="h-4 w-4" />}
+            {t(label)}
+            <span className={cn('rounded-full px-1.5 text-[11px] tabular-nums', tab === k ? 'bg-white/25' : 'bg-bg-light dark:bg-bg-dark')}>{count}</span>
+          </button>
+        ))}
+      </div>
+
       {/* Empty state — no team yet */}
-      {isEmpty ? (
+      {tab === 'ai' ? (
+        <AiAgentsTab />
+      ) : isEmpty ? (
         <Card className="p-12 text-center">
           <div className="h-16 w-16 mx-auto rounded-full bg-primary/10 text-primary flex items-center justify-center mb-3">
             <Users className="h-8 w-8" />

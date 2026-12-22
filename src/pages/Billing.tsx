@@ -1,4 +1,5 @@
 import { ReactNode, useMemo, useState } from 'react';
+import { aiAgentLimit } from '@/utils/aiAgents';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Download,
@@ -564,6 +565,7 @@ export default function Billing(): JSX.Element {
                   <LimitTile icon={<Radio className="h-4 w-4" />} label="القنوات" tooltip="يشمل كل الحسابات المربوطة من أي نوع" value={plan.limits.channels} />
                   <LimitTile icon={<MessageSquare className="h-4 w-4" />} label="المحادثات" tooltip="عدد المحادثات المسموح بها شهرياً، يتجدد مع كل دورة فوترة. ما يزيد عنها يُحجب في صندوق المحادثات حتى التجديد أو الترقية." value={plan.limits.conversations} />
                   <LimitTile icon={<Users2 className="h-4 w-4" />} label="جهات الاتصال" value={plan.limits.contacts} />
+                  <LimitTile icon={<Users className="h-4 w-4" />} label="الموظفون الأذكياء" tooltip="موظفون بالذكاء الاصطناعي في «فريق العمل»" value={aiAgentLimit(plan)} />
                 </div>
               </div>
 
