@@ -342,7 +342,9 @@ function MyNumbers({
               </div>
               <div>
                 <dt className="text-muted-light dark:text-muted-dark">التجديد</dt>
-                <dd className="font-medium">{n.renewsAt ? `${n.autoRenew ? 'تلقائي' : 'يدوي'} · ${formatDate(n.renewsAt)}` : '—'}</dd>
+                <dd className={cn('font-medium', n.status === 'suspended' && 'text-danger')}>
+                  {!n.renewsAt ? '—' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'تلقائي' : 'يدوي'} · ${formatDate(n.renewsAt)}`}
+                </dd>
               </div>
               <div className="col-span-2">
                 <dt className="text-muted-light dark:text-muted-dark">يرد على المكالمات والرسائل</dt>

@@ -353,7 +353,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v6';
+const STORAGE_KEY = 'qhub_numbers_v7';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -370,6 +370,8 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
   const numbers: OwnedNumber[] = [
     { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20) },
     { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: iso(18) },
+    // Demo: the card declined this number's renewal → suspended until the client pays it.
+    { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'suspended', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: false, boughtAt: iso(-33), renewsAt: iso(-3) },
   ];
   const logs: CommLog[] = [
     { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 } },
