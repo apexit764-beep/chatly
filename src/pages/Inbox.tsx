@@ -2988,6 +2988,9 @@ function MessageBubble({
                     <Workflow className="h-3 w-3" />{t('قالب:')} {msg.chatTemplate.name}
                   </span>
                 )}
+                {msg.chatTemplate?.image && (
+                  <img src={msg.chatTemplate.image} alt="" className="mb-1.5 max-h-40 w-full max-w-[240px] rounded-lg object-cover" />
+                )}
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">{t(msg.content)}</p>
                 {msg.chatTemplate?.options && msg.chatTemplate.options.length > 0 && (
                   <p className="mt-1 text-[11px] text-muted-light dark:text-muted-dark [overflow-wrap:anywhere]">

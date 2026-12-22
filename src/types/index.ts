@@ -247,7 +247,7 @@ export interface Message {
    */
   ratingToken?: string;
   /** Sent by a chat template (see «قوالب المحادثة»): its name, and the choices offered to the customer. */
-  chatTemplate?: { name: string; options?: string[] };
+  chatTemplate?: { name: string; options?: string[]; image?: string };
 }
 
 export interface Conversation {

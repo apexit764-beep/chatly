@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, RotateCcw, Send, TimerOff } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useDataStore } from '@/store/useDataStore';
-import { ChatRunner, newRunState, type ChatStep, type ChatTemplate } from '@/utils/chatTemplates';
+import { ChatRunner, money, newRunState, visibleItems, type ChatStep, type ChatTemplate } from '@/utils/chatTemplates';
 
 interface PreviewMsg {
   kind: 'bot' | 'me' | 'sys';
@@ -61,8 +61,7 @@ export function ChatTemplatePreview({ template, onPreview, stale = false }: Prev
   const live = (i: number): boolean => i === msgs.length - 1 && !!runner.current && !runner.current.done;
 
   const pick = (index: number): void => {
-    const step = runner.current?.current;
-    const label = step?.opts?.[index]?.label || '—';
+    const label = runner.current?.choices[index] || '—';
     log.current.push({ kind: 'me', text: label });
     runner.current?.pick(index);
     flush();
@@ -139,16 +138,55 @@ export function ChatTemplatePreview({ template, onPreview, stale = false }: Prev
         <div ref={scroller} className="flex h-[430px] flex-col gap-1.5 overflow-y-auto bg-[#ece5dd] p-3">
           {msgs.map((m, i) => {
             if (m.kind === 'sys') {
-              return <div key={i} className="self-center rounded-full bg-[#fef9c3] px-3 py-1 text-center text-[11.5px] text-[#854d0e]">{m.text}</div>;
+              return <div key={i} className="self-center whitespace-pre-line rounded-2xl bg-[#fef9c3] px-3 py-1 text-center text-[11.5px] text-[#854d0e]">{m.text}</div>;
             }
             if (m.kind === 'me') {
               return <div key={i} className="max-w-[82%] self-end whitespace-pre-wrap rounded-xl bg-[#dcf8c6] px-3 py-2 text-small leading-relaxed text-gray-900">{m.text}</div>;
             }
             const s = m.step;
             const isLive = live(i);
+            if (s?.type === 'catalog' && s.shop) {
+              const shown = visibleItems(s.shop);
+              const cards = shown.every((it) => it.image);
+              return (
+                <div key={i} className="flex flex-col gap-1">
+                  {m.text && <div className="max-w-[82%] self-start whitespace-pre-wrap rounded-xl border border-black/5 bg-white px-3 py-2 text-small leading-relaxed text-gray-900">{m.text}</div>}
+                  {cards ? (
+                    <>
+                      <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
+                        {shown.map((it, j) => (
+                          <div key={it.id} className="w-[170px] flex-none snap-start overflow-hidden rounded-xl border border-black/5 bg-white text-gray-900">
+                            <img src={it.image} alt="" className="h-[105px] w-full object-cover" />
+                            <div className="px-2.5 pb-2 pt-1.5">
+                              <b className="block truncate text-[12.5px]">{it.title}</b>
+                              {it.desc && <span className="block truncate text-[11px] text-gray-500">{it.desc}</span>}
+                              <span className="mt-0.5 block text-[12px] font-bold text-[#128C7E]">{money(it.price, s.shop!.currency)}</span>
+                              {it.stock !== null && it.stock <= 5 && <span className="block text-[10.5px] font-semibold text-red-600">{`باقي ${it.stock} فقط!`}</span>}
+                              <button type="button" className={cn(choiceButton, 'mt-1.5 py-1.5 text-[12px]')} disabled={!isLive} onClick={() => pick(j)}>{s.shop!.pickLabel || 'اختر هذا'}</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {shown.length > 1 && <span className="self-start text-[10.5px] text-gray-500">اسحب لرؤية المزيد ←</span>}
+                    </>
+                  ) : (
+                    <div className="w-[82%] self-start overflow-hidden rounded-xl border border-black/10 bg-white">
+                      {shown.map((it, j) => (
+                        <button key={it.id} type="button" disabled={!isLive} onClick={() => pick(j)} className="flex w-full items-center justify-between border-b border-black/5 px-3 py-2 text-start text-small text-gray-900 last:border-0 hover:bg-gray-50 disabled:opacity-70">
+                          <span>{it.title}</span><span className="text-[12px] font-bold text-[#128C7E]">{money(it.price, s.shop!.currency)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return (
               <div key={i} className="flex flex-col gap-1">
-                <div className="max-w-[82%] self-start whitespace-pre-wrap rounded-xl border border-black/5 bg-white px-3 py-2 text-small leading-relaxed text-gray-900">{m.text}</div>
+                <div className="max-w-[82%] self-start overflow-hidden whitespace-pre-wrap rounded-xl border border-black/5 bg-white text-small leading-relaxed text-gray-900">
+                  {s?.image && <img src={s.image} alt="" className="max-h-44 w-full object-cover" />}
+                  <div className="px-3 py-2">{m.text}</div>
+                </div>
                 {s?.opts && s.type === 'list' && (
                   isLive && m.open ? (
                     <div className="w-[82%] self-start overflow-hidden rounded-xl border border-black/10 bg-white">
@@ -164,7 +202,7 @@ export function ChatTemplatePreview({ template, onPreview, stale = false }: Prev
                     </div>
                   )
                 )}
-                {s?.opts && s.type === 'btn' && (
+                {s?.opts && (s.type === 'btn' || s.type === 'checkout') && (
                   <div className="flex w-[82%] flex-col gap-1 self-start">
                     {s.opts.map((o, j) => (
                       <button key={j} type="button" className={choiceButton} disabled={!isLive} onClick={() => pick(j)}>{o.label || '—'}</button>

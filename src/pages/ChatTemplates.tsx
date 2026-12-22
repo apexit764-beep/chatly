@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronLeft, CircleDashed, Copy, Edit2, Eye, Layers, MessageSquareMore, PlayCircle, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, CircleDashed, Copy, Edit2, Eye, Layers, MessageSquareMore, PlayCircle, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react';
 import { Button, Card, EmptyState, Modal, StatCard, useConfirm } from '@components/ui';
 import { ChatTemplatePreview } from '@components/chatTemplates/ChatTemplatePreview';
 import { useChatTemplateStore } from '@/store/useChatTemplateStore';
@@ -8,7 +8,10 @@ import { useDataStore } from '@/store/useDataStore';
 import { useUIStore } from '@/store/useUIStore';
 import { formatDate } from '@/utils/format';
 import { cn } from '@/utils/cn';
-import { agentsFor, cloneTemplate, draftFromDescription, findConflict, missingFallbackAgent, type ChatTemplate } from '@/utils/chatTemplates';
+import { agentsFor, cloneTemplate, draftFromDescription, findConflict, isStoreTemplate, missingFallbackAgent, storeThumb, type ChatTemplate } from '@/utils/chatTemplates';
+import { STORE_HOW, STORE_TEMPLATES } from '@/utils/storeTemplates';
+
+type Kind = 'all' | 'chat' | 'store';
 
 const TH = 'text-start font-medium px-4 py-3 whitespace-nowrap';
 
@@ -108,6 +111,14 @@ export default function ChatTemplates(): JSX.Element {
   const { confirm } = useConfirm();
 
   const [viewing, setViewing] = useState<ChatTemplate | null>(null);
+  const [trying, setTrying] = useState<ChatTemplate | null>(null);
+  const [kind, setKind] = useState<Kind>('all');
+  const storeCount = templates.filter(isStoreTemplate).length;
+  const shownTemplates = templates.filter((t) => kind === 'all' || (kind === 'store') === isStoreTemplate(t));
+
+  const startFromStore = (t: ChatTemplate): void => {
+    navigate('/chat-templates/new', { state: { draft: cloneTemplate(t, { status: 'draft', updatedAt: new Date().toISOString() }) } });
+  };
   const [aiOpen, setAiOpen] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -204,9 +215,74 @@ export default function ChatTemplates(): JSX.Element {
         </div>
       </Card>
 
+
       <Card className="overflow-hidden">
-        {templates.length === 0 ? (
-          <EmptyState icon={<MessageSquareMore className="h-8 w-8" />} title="لا توجد قوالب بعد" />
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-light p-5 dark:border-border-dark">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-orange-500/15 text-orange-600">
+              <ShoppingBag className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-body font-bold">قوالب بيع جاهزة</h2>
+              <p className="mt-0.5 max-w-3xl text-small leading-relaxed text-muted-light dark:text-muted-dark">قوالب مبيعات كاملة على واتساب: منيو بالصور يقلّب فيه العميل، مقاسات ومخزون، سلة مشتريات، موقع التوصيل والدفع، وكل الطلب داخل المحادثة. ويمكنك إضافة خطوات المتجر والصور لأي قالب من المحرر.</p>
+            </div>
+          </div>
+        </div>
+        <div className="grid gap-4 p-5 lg:grid-cols-[1fr_1fr_260px]">
+          {STORE_TEMPLATES.map((st) => (
+            <div key={st.key} className="flex flex-col overflow-hidden rounded-card border border-border-light dark:border-border-dark">
+              <div className="grid h-24 grid-cols-4">
+                {st.strip.map((src) => <img key={src} src={src} alt="" className="h-full w-full object-cover" />)}
+              </div>
+              <div className="flex flex-1 flex-col p-4">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <b className="text-body">{st.template.name}</b>
+                  <span className="whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">جاهز من Qhub</span>
+                </div>
+                <p className="mb-2 text-[12px] text-muted-light dark:text-muted-dark">{`${st.template.steps.length} خطوات`}</p>
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {st.features.map((f) => <span key={f} className="rounded-full bg-bg-light px-2 py-0.5 text-[11px] dark:bg-bg-dark">{f}</span>)}
+                </div>
+                <div className="mt-auto flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setTrying(st.template)}><Eye className="h-3.5 w-3.5" /> جرّب الآن</Button>
+                  <Button size="sm" onClick={() => startFromStore(st.template)}>استخدم القالب</Button>
+                </div>
+              </div>
+            </div>
+          ))}
+          <div className="rounded-card bg-bg-light p-4 dark:bg-bg-dark">
+            <b className="mb-2 block text-small">كيف يعمل؟</b>
+            <ol className="space-y-2">
+              {STORE_HOW.map((h, k) => (
+                <li key={h} className="flex gap-2 text-[12px] leading-relaxed">
+                  <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-orange-500/15 text-[11px] font-bold text-orange-600">{k + 1}</span>
+                  {h}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 flex gap-1.5 text-[11.5px] leading-relaxed text-muted-light dark:text-muted-dark"><Check className="mt-0.5 h-3.5 w-3.5 flex-none text-success" />القالب يأتي بصور جاهزة لكل صنف، ويمكنك تغيير أي صورة من المحرر بعد استخدامه.</p>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-light px-4 py-3 dark:border-border-dark">
+          <b className="text-body">قوالبك</b>
+          <div className="flex gap-1 rounded-full bg-bg-light p-1 dark:bg-bg-dark">
+            {([['all', `الكل (${templates.length})`], ['chat', `محادثة (${templates.length - storeCount})`], ['store', `متجر (${storeCount})`]] as Array<[Kind, string]>).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setKind(k)}
+                className={cn('rounded-full px-3 py-1 text-[12px] font-semibold', kind === k ? 'bg-white text-primary shadow-sm dark:bg-surface-dark' : 'text-muted-light dark:text-muted-dark')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {shownTemplates.length === 0 ? (
+          <EmptyState icon={<MessageSquareMore className="h-8 w-8" />} title={kind === 'store' ? 'لا توجد قوالب متجر بعد' : 'لا توجد قوالب بعد'} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body">
@@ -222,14 +298,22 @@ export default function ChatTemplates(): JSX.Element {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light dark:divide-border-dark">
-                {templates.map((t) => (
+                {shownTemplates.map((t) => {
+                  const store = isStoreTemplate(t);
+                  const thumb = store ? storeThumb(t) : undefined;
+                  return (
                   <tr key={t.id}>
                     <td className="whitespace-nowrap px-4 py-3 font-semibold">
                       <span className="inline-flex items-center gap-2.5">
-                        <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', t.status === 'published' && t.active ? 'bg-[#25D366]/15 text-[#128C7E]' : 'bg-bg-light text-muted-light dark:bg-bg-dark dark:text-muted-dark')}>
-                          <MessageSquareMore className="h-4 w-4" />
-                        </span>
+                        {thumb ? (
+                          <img src={thumb} alt="" className="h-9 w-9 rounded-lg object-cover" />
+                        ) : (
+                          <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', t.status === 'published' && t.active ? 'bg-[#25D366]/15 text-[#128C7E]' : 'bg-bg-light text-muted-light dark:bg-bg-dark dark:text-muted-dark')}>
+                            {store ? <ShoppingBag className="h-4 w-4" /> : <MessageSquareMore className="h-4 w-4" />}
+                          </span>
+                        )}
                         {t.name}
+                        {store && <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-semibold text-orange-600">متجر</span>}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-small"><NumbersCell ids={t.channelIds ?? []} /></td>
@@ -262,7 +346,8 @@ export default function ChatTemplates(): JSX.Element {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -280,6 +365,17 @@ export default function ChatTemplates(): JSX.Element {
             <ChatTemplatePreview template={viewing} />
           </div>
         )}
+      </Modal>
+
+      <Modal open={trying !== null} onClose={() => setTrying(null)} title={trying ? `جرّب القالب: ${trying.name}` : undefined} size="md"
+        footer={trying ? (
+          <div className="flex items-center gap-2">
+            <Button onClick={() => { const t = trying; setTrying(null); startFromStore(t); }}>استخدم القالب</Button>
+            <Button variant="secondary" onClick={() => setTrying(null)}>إغلاق</Button>
+          </div>
+        ) : undefined}
+      >
+        {trying && <ChatTemplatePreview template={trying} />}
       </Modal>
 
       <Modal

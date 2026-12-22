@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowRight, ArrowUp, Plus, X } from 'lucide-react';
 import { Button, Card, InfoTip, Modal } from '@components/ui';
 import { ChatTemplatePreview } from '@components/chatTemplates/ChatTemplatePreview';
+import { ImagePicker } from '@components/chatTemplates/ImagePicker';
 import { useChatTemplateStore } from '@/store/useChatTemplateStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useDataStore } from '@/store/useDataStore';
@@ -12,7 +13,15 @@ import {
   MAX_BUTTONS,
   MAX_LIST_ITEMS,
   MAX_OPTION_LENGTH,
+  MAX_SHOP_ITEMS,
+  MAX_SIZES,
+  IMAGE_STEPS,
   MIN_OPTIONS,
+  STORE_STEP_TYPES,
+  newShopItem,
+  type CatalogConfig,
+  type CheckoutConfig,
+  type ShopItem,
   REMINDER_CHOICES,
   STEP_TYPES,
   agentsFor,
@@ -38,6 +47,8 @@ const stepTone: Record<StepType, string> = {
   list: 'border-s-teal-600',
   agent: 'border-s-violet-600',
   end: 'border-s-red-600',
+  catalog: 'border-s-orange-500',
+  checkout: 'border-s-emerald-600',
 };
 
 type Tab = 'steps' | 'settings';
@@ -153,6 +164,7 @@ function Editor({ initial, isNew }: { initial: ChatTemplate; isNew: boolean }): 
             ...s,
             go: fix(s.go, 'next'),
             opts: s.opts?.map((o) => ({ ...o, go: fix(o.go, 'next') })),
+            shop: s.shop ? { ...s.shop, moreGo: s.shop.moreGo === stepId ? undefined : s.shop.moreGo } : undefined,
           })),
       };
     });
@@ -191,6 +203,141 @@ function Editor({ initial, isNew }: { initial: ChatTemplate; isNew: boolean }): 
     ];
   };
 
+  const small = 'rounded-input border border-border-light bg-white px-2.5 py-1.5 text-small dark:border-border-dark dark:bg-surface-dark';
+  const tick = (on: boolean, label: string, onChange: (v: boolean) => void): JSX.Element => (
+    <label className="flex cursor-pointer items-center gap-2 text-small">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-[var(--color-primary,#2563eb)]" />
+      {label}
+    </label>
+  );
+
+  const catalogEditor = (s: ChatStep, c: CatalogConfig): JSX.Element => {
+    const setShop = (p: Partial<CatalogConfig>): void => patchStep(s.id, { shop: { ...c, ...p } });
+    const setItem = (k: number, p: Partial<ShopItem>): void => setShop({ items: c.items.map((it, j) => (j === k ? { ...it, ...p } : it)) });
+    const num = (v: string): number | null => (v.trim() === '' ? null : Math.max(0, Math.floor(Number(v)) || 0));
+    return (
+      <div className="mt-3 space-y-3">
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <b className="text-small">الأصناف</b>
+            <span className="text-[11.5px] text-muted-light dark:text-muted-dark">{c.items.length}/{MAX_SHOP_ITEMS}</span>
+          </div>
+          <p className="mb-2 text-[11.5px] leading-relaxed text-muted-light dark:text-muted-dark">مع صورة لكل صنف تظهر الأصناف ككاروسيل يقلّب فيه العميل، وبدون صور تظهر كقائمة. الصنف الذي نفد مخزونه لا يظهر.</p>
+          <div className="space-y-2">
+            {c.items.map((it, k) => (
+              <div key={it.id} className="rounded-card border border-border-light bg-bg-light/50 p-3 dark:border-border-dark dark:bg-bg-dark/40">
+                <div className="flex gap-3">
+                  <ImagePicker variant="item" value={it.image} onChange={(image) => setItem(k, { image })} />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input value={it.title} placeholder="اسم الصنف" onChange={(e) => setItem(k, { title: e.target.value })} className={cn(small, 'min-w-0 flex-1 font-semibold')} />
+                      <button
+                        type="button"
+                        aria-label="حذف الصنف"
+                        onClick={() => {
+                          if (c.items.length <= 1) { showToast('أضف صنفًا واحدًا على الأقل', 'error'); return; }
+                          setShop({ items: c.items.filter((_, j) => j !== k) });
+                        }}
+                        className="flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-border-light text-danger dark:border-border-dark"
+                      ><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                    <input value={it.desc} placeholder="وصف قصير (مكونات، خامة، لون…)" onChange={(e) => setItem(k, { desc: e.target.value })} className={cn(small, 'w-full')} />
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-light dark:text-muted-dark">
+                      السعر
+                      <input type="number" min={0} step="0.01" value={it.price || ''} onChange={(e) => setItem(k, { price: Number(e.target.value) || 0 })} className={cn(small, 'w-24 tabular-nums')} />
+                      {c.currency}
+                      {!it.sizes?.length && (
+                        <>
+                          <span className="ms-2">المخزون</span>
+                          <input type="number" min={0} value={it.stock ?? ''} placeholder="غير محدود" onChange={(e) => setItem(k, { stock: num(e.target.value) })} className={cn(small, 'w-28 tabular-nums')} />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2 border-t border-dashed border-border-light pt-2 dark:border-border-dark">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold">المقاسات</span>
+                    <button
+                      type="button"
+                      disabled={(it.sizes?.length ?? 0) >= MAX_SIZES}
+                      onClick={() => setItem(k, { sizes: [...(it.sizes ?? []), { label: '', stock: null }] })}
+                      className="text-[12px] font-semibold text-primary disabled:opacity-40"
+                    >+ إضافة مقاس</button>
+                  </div>
+                  {!it.sizes?.length ? (
+                    <p className="text-[11.5px] text-muted-light dark:text-muted-dark">اختياري. كل مقاس بمخزونه، والمقاس الذي نفد لا يظهر للعميل.</p>
+                  ) : (
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {it.sizes.map((z, zi) => {
+                        const setSize = (p: Partial<typeof z>): void => setItem(k, { sizes: it.sizes!.map((x, xi) => (xi === zi ? { ...x, ...p } : x)) });
+                        return (
+                          <div key={zi} className={cn('flex items-center gap-1 rounded-lg border border-border-light bg-white p-1 dark:border-border-dark dark:bg-surface-dark', z.stock === 0 && 'opacity-60')}>
+                            <input value={z.label} placeholder="المقاس" onChange={(e) => setSize({ label: e.target.value })} className="w-14 rounded border border-border-light px-1.5 py-0.5 text-center text-small dark:border-border-dark dark:bg-surface-dark" />
+                            <input type="number" min={0} value={z.stock ?? ''} placeholder="∞" title="المخزون (فارغ = غير محدود)" onChange={(e) => setSize({ stock: num(e.target.value) })} className="w-14 rounded border border-border-light px-1.5 py-0.5 text-center text-small tabular-nums dark:border-border-dark dark:bg-surface-dark" />
+                            <button type="button" aria-label="حذف المقاس" onClick={() => setItem(k, { sizes: it.sizes!.filter((_, xi) => xi !== zi) })} className="px-1 text-danger"><X className="h-3 w-3" /></button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={c.items.length >= MAX_SHOP_ITEMS} onClick={() => setShop({ items: [...c.items, newShopItem()] })}>
+            <Plus className="h-3.5 w-3.5" /> إضافة صنف
+          </Button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-[12px] text-muted-light dark:text-muted-dark">
+            زر الاختيار على كل صنف
+            <input value={c.pickLabel} maxLength={MAX_OPTION_LENGTH} onChange={(e) => setShop({ pickLabel: e.target.value })} className={cn(small, 'mt-1 w-full')} />
+          </label>
+          <label className="text-[12px] text-muted-light dark:text-muted-dark">
+            العملة
+            <input value={c.currency} maxLength={6} onChange={(e) => setShop({ currency: e.target.value })} className={cn(small, 'mt-1 w-full')} />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {tick(c.askQty, 'اسأل عن الكمية', (askQty) => setShop({ askQty }))}
+          {tick(c.cart, 'سلة مشتريات (يضيف العميل أكثر من صنف)', (cart) => setShop({ cart }))}
+        </div>
+        {c.cart && (
+          <div className="flex flex-wrap items-center gap-2 text-small text-muted-light dark:text-muted-dark">
+            زر «أضف صنفًا آخر» يذهب إلى:
+            <select value={c.moreGo ?? ''} onChange={(e) => setShop({ moreGo: e.target.value || undefined })} className="min-w-[190px] rounded-input border border-border-light bg-white px-2 py-1.5 text-small dark:border-border-dark dark:bg-surface-dark">
+              <option value="">نفس الأصناف</option>
+              {draft.steps.filter((x) => x.id !== s.id).map((x) => <option key={x.id} value={x.id}>{`الخطوة ${draft.steps.indexOf(x) + 1}: ${STEP_TYPES[x.type].title}`}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const checkoutEditor = (s: ChatStep, c: CheckoutConfig): JSX.Element => {
+    const setCo = (p: Partial<CheckoutConfig>): void => patchStep(s.id, { checkout: { ...c, ...p } });
+    return (
+      <div className="space-y-3">
+        <p className="text-[12px] leading-relaxed text-muted-light dark:text-muted-dark">يرسل ملخص السلة، ثم يطلب الموقع وطريقة الدفع، ويؤكد الطلب برقم. ويصل الطلب كاملًا لفريقك كملاحظة في المحادثة.</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {tick(c.askLocation, 'اطلب موقع التوصيل', (askLocation) => setCo({ askLocation }))}
+          {tick(c.cod, 'الدفع عند الاستلام', (cod) => setCo({ cod }))}
+        </div>
+        <label className="block text-[12px] text-muted-light dark:text-muted-dark">
+          رابط الدفع الإلكتروني (اختياري)
+          <input dir="ltr" value={c.payUrl} placeholder="https://" onChange={(e) => setCo({ payUrl: e.target.value })} className={cn(small, 'mt-1 w-full text-start')} />
+        </label>
+        <label className="block text-[12px] text-muted-light dark:text-muted-dark">
+          رسالة تأكيد الطلب
+          <input value={c.doneText} onChange={(e) => setCo({ doneText: e.target.value })} className={cn(small, 'mt-1 w-full')} />
+          <span className="mt-1 block text-[11px]">{'{order} رقم الطلب · {total} الإجمالي'}</span>
+        </label>
+      </div>
+    );
+  };
+
   const stepCard = (s: ChatStep, i: number): JSX.Element => {
     const hasOptions = s.type === 'btn' || s.type === 'list';
     const max = s.type === 'btn' ? MAX_BUTTONS : MAX_LIST_ITEMS;
@@ -216,13 +363,21 @@ function Editor({ initial, isNew }: { initial: ChatTemplate; isNew: boolean }): 
           <button type="button" title="حذف الخطوة" onClick={() => removeStep(s.id)} className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-light text-danger dark:border-border-dark"><X className="h-3.5 w-3.5" /></button>
         </div>
 
-        <textarea
-          rows={2}
-          value={s.text}
-          placeholder={s.type === 'agent' ? 'رسالة قبل التحويل (اختياري)' : 'نص الرسالة'}
-          onChange={(e) => patchStep(s.id, { text: e.target.value })}
-          className={cn(fieldClass, 'resize-y leading-relaxed')}
-        />
+        {s.type !== 'checkout' && (
+          <textarea
+            rows={2}
+            value={s.text}
+            placeholder={s.type === 'agent' ? 'رسالة قبل التحويل (اختياري)' : s.type === 'catalog' ? 'رسالة فوق الأصناف، مثل: اختر من المنيو 👇' : 'نص الرسالة'}
+            onChange={(e) => patchStep(s.id, { text: e.target.value })}
+            className={cn(fieldClass, 'resize-y leading-relaxed')}
+          />
+        )}
+        {IMAGE_STEPS.includes(s.type) && <ImagePicker value={s.image} onChange={(image) => patchStep(s.id, { image })} />}
+        {s.type === 'list' && (
+          <p className="mt-1.5 text-[11.5px] text-muted-light dark:text-muted-dark">واتساب لا يسمح بإرفاق صورة مع قائمة الاختيارات. لإرسال صورة، أضف قبلها خطوة «رسالة نصية» بصورة.</p>
+        )}
+        {s.type === 'catalog' && s.shop && catalogEditor(s, s.shop)}
+        {s.type === 'checkout' && s.checkout && checkoutEditor(s, s.checkout)}
         {s.text.includes('{') && !s.text.includes('{اسم العميل}') && (
           <p className="mt-1 text-[11.5px] text-warning">المتغير الوحيد المتاح هو {'{اسم العميل}'}.</p>
         )}
@@ -286,7 +441,7 @@ function Editor({ initial, isNew }: { initial: ChatTemplate; isNew: boolean }): 
           </div>
         )}
 
-        {(s.type === 'msg' || s.type === 'ask') && (
+        {(s.type === 'msg' || s.type === 'ask' || s.type === 'catalog' || s.type === 'checkout') && (
           <div className="mt-2 flex flex-wrap items-center gap-2 text-small text-muted-light dark:text-muted-dark">
             بعدها يذهب إلى:
             <select value={s.go} onChange={(e) => patchStep(s.id, { go: e.target.value })} className={goSelect}>{targetOptions(s.id, s.go)}</select>
@@ -486,14 +641,22 @@ function Editor({ initial, isNew }: { initial: ChatTemplate; isNew: boolean }): 
       </div>
 
       <Modal open={addAt !== null} onClose={() => setAddAt(null)} title="إضافة خطوة" size="md">
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(Object.entries(STEP_TYPES) as Array<[StepType, (typeof STEP_TYPES)[StepType]]>).map(([k, v]) => (
-            <button key={k} type="button" onClick={() => addStep(addAt ?? 0, k)} className="rounded-card border border-border-light p-3 text-start hover:bg-bg-light dark:border-border-dark dark:hover:bg-bg-dark">
-              <b className="mb-0.5 block text-small">{v.title}</b>
-              <small className="text-[11.5px] leading-relaxed text-muted-light dark:text-muted-dark">{v.hint}</small>
-            </button>
-          ))}
-        </div>
+        {([
+          ['خطوات المحادثة', (Object.keys(STEP_TYPES) as StepType[]).filter((k) => !STORE_STEP_TYPES.includes(k))],
+          ['خطوات المتجر', STORE_STEP_TYPES],
+        ] as Array<[string, StepType[]]>).map(([group, types]) => (
+          <div key={group} className="mb-3">
+            <b className="mb-1.5 block text-[12px] text-muted-light dark:text-muted-dark">{group}</b>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {types.map((k) => (
+                <button key={k} type="button" onClick={() => addStep(addAt ?? 0, k)} className={cn('rounded-card border border-border-light p-3 text-start hover:bg-bg-light dark:border-border-dark dark:hover:bg-bg-dark', STORE_STEP_TYPES.includes(k) && 'border-orange-300/60 bg-orange-50/40 dark:bg-orange-500/5')}>
+                  <b className="mb-0.5 block text-small">{STEP_TYPES[k].title}</b>
+                  <small className="text-[11.5px] leading-relaxed text-muted-light dark:text-muted-dark">{STEP_TYPES[k].hint}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         <InfoTip>{'يمكنك استخدام {اسم العميل} داخل أي نص ليُستبدل باسم العميل.'}</InfoTip>
       </Modal>
     </div>

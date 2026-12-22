@@ -42,7 +42,11 @@ function runnerFor(conversationId: string, template: ChatTemplate, state = newRu
     {
       bot: (text, step) =>
         data.sendMessage(conversationId, text, 'text', {
-          chatTemplate: { name: template.name, options: step?.opts?.map((o) => o.label) },
+          chatTemplate: {
+            name: template.name,
+            options: step?.opts?.map((o) => o.label),
+            image: step?.image ?? (step?.type === 'catalog' ? step.shop?.items.find((i) => i.image)?.image : undefined),
+          },
         }),
       // Lines about the run are for the team only, so they go in as internal notes.
       sys: (line) => data.sendMessage(conversationId, `القالب «${template.name}»: ${line}`, 'note'),
