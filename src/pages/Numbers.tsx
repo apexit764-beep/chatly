@@ -124,6 +124,7 @@ export default function Numbers(): JSX.Element {
   const canManage = has('numbers.manage');
   const canUse = has('numbers.use');
   const [tab, setTab] = useState<Tab>('mine');
+  const [buyOpen, setBuyOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [dial, setDial] = useState<{ open: boolean; from?: string; to?: string; mode?: 'call' | 'sms' }>({ open: false });
   const [settingsId, setSettingsId] = useState<string | null>(null);
@@ -187,7 +188,7 @@ export default function Numbers(): JSX.Element {
 
       {canManage && (
         <div className="flex justify-end -mb-2">
-          <Button className="text-white" onClick={() => setTab('buy')} aria-pressed={tab === 'buy'}>
+          <Button className="text-white" onClick={() => setBuyOpen(true)}>
             <Plus className="h-4 w-4" /> شراء رقم
           </Button>
         </div>
@@ -198,6 +199,18 @@ export default function Numbers(): JSX.Element {
         <MiniStat label="الإيجار الشهري" value={moneyExact(monthly)} hint="يُخصم من رصيد الاتصالات عند تجديد كل رقم" />
         <MiniStat label="استهلاك هذا الشهر" value={moneyExact(usage)} hint="المكالمات والرسائل" />
       </div>
+
+      {canManage && (
+        <Modal open={buyOpen} onClose={() => setBuyOpen(false)} title="شراء رقم" size="xl">
+          <BuyNumber
+            onBought={(country, needsDocs) => {
+              setBuyOpen(false);
+              setTab('mine');
+              if (needsDocs) setDocsFor(country);
+            }}
+          />
+        </Modal>
+      )}
 
       <Card>
         <div className="px-5 pt-5 pb-3">
@@ -225,10 +238,9 @@ export default function Numbers(): JSX.Element {
               onSettings={setSettingsId}
               onDocs={setDocsFor}
               onCall={(id, mode) => setDial({ open: true, from: id, mode })}
-              onBuy={() => setTab('buy')}
+              onBuy={() => setBuyOpen(true)}
             />
           )}
-          {tab === 'buy' && canManage && <BuyNumber onBought={(country, needsDocs) => (needsDocs ? setDocsFor(country) : setTab('mine'))} />}
           {tab === 'ai' && <VoiceAssistant canManage={canManage} canUse={canUse} onSettings={setSettingsId} />}
           {tab === 'logs' && <Logs canUse={canUse} canManage={canManage} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
           {tab === 'tx' && <TxList />}
