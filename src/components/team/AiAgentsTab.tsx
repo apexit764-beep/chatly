@@ -8,7 +8,7 @@ import { useAISourceStore } from '@/store/useAISourceStore';
 import { useDataStore } from '@/store/useDataStore';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/utils/cn';
-import { AI_AGENT_TEMPLATES, type AiAgentConfig } from '@/utils/aiAgents';
+import type { AiAgentConfig } from '@/utils/aiAgents';
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }): JSX.Element {
   return (
@@ -51,11 +51,10 @@ export function AiAgentsTab(): JSX.Element {
   const { confirm } = useConfirm();
   const { aiAgentsUsed, aiAgentsLimit, aiAgentsReached } = usePlanLimits();
   const [limitOpen, setLimitOpen] = useState(false);
-  const [pickOpen, setPickOpen] = useState(false);
 
   const add = (): void => {
     if (aiAgentsReached) { setLimitOpen(true); return; }
-    setPickOpen(true);
+    navigate('/team/ai/new');
   };
   const askDelete = async (a: AiAgentConfig): Promise<void> => {
     const ok = await confirm({
@@ -155,21 +154,6 @@ export function AiAgentsTab(): JSX.Element {
         </div>
       )}
 
-      <Modal open={pickOpen} onClose={() => setPickOpen(false)} title="إضافة موظف ذكي" size="md">
-        <p className="mb-3 text-small text-muted-light dark:text-muted-dark">اختر قالبًا لتبدأ منه، ويمكنك تعديل كل شيء بعد ذلك.</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {AI_AGENT_TEMPLATES.map((t) => (
-            <button key={t.key} type="button" onClick={() => { setPickOpen(false); navigate(`/team/ai/new?template=${t.key}`); }} className="rounded-card border border-border-light p-3 text-start hover:border-violet-300 hover:bg-violet-500/5 dark:border-border-dark">
-              <b className="block text-small">{t.label}</b>
-              <small className="text-[11.5px] text-muted-light dark:text-muted-dark">{`قسم ${t.deptName}`}</small>
-            </button>
-          ))}
-          <button type="button" onClick={() => { setPickOpen(false); navigate('/team/ai/new'); }} className="rounded-card border border-dashed border-border-light p-3 text-start hover:bg-bg-light dark:border-border-dark dark:hover:bg-bg-dark sm:col-span-2">
-            <b className="block text-small">موظف ذكي فارغ</b>
-            <small className="text-[11.5px] text-muted-light dark:text-muted-dark">اكتب تعليماته من البداية</small>
-          </button>
-        </div>
-      </Modal>
       <Modal
         open={limitOpen}
         onClose={() => setLimitOpen(false)}
