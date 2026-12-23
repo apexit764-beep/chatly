@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Check, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import { Button, Card, Input, Select, Textarea, useConfirm } from '@components/ui';
 import { AiAvatar } from '@components/team/AiAgentsTab';
 import { draftAgent, useAiAgentsStore } from '@/store/useAiAgentsStore';
@@ -57,10 +57,10 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 const box = 'h-4 w-4 flex-none accent-[var(--color-primary,#2563eb)]';
 
 /** What a template fills in; the rest of the form stays as the user set it. */
-type TemplateFields = Pick<AiAgentConfig, 'title' | 'departments' | 'instructions' | 'actions'>;
+type TemplateFields = Pick<AiAgentConfig, 'title' | 'departments' | 'instructions'>;
 function templateFields(key: string): TemplateFields {
   const d = draftAgent(AI_AGENT_TEMPLATES.find((t) => t.key === key));
-  return { title: d.title, departments: d.departments, instructions: d.instructions, actions: d.actions };
+  return { title: d.title, departments: d.departments, instructions: d.instructions };
 }
 const sameFields = (a: TemplateFields, b: TemplateFields): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -99,18 +99,19 @@ function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; i
     if (!f.channels.length) { showToast('اختر قناة واحدة على الأقل يعمل عليها', 'error'); return; }
     if (!f.instructions.trim()) { showToast('اكتب تعليمات الموظف الذكي', 'error'); return; }
     // Actions the role no longer allows are dropped on save.
-    upsert({ ...f, name: f.name.trim(), actions: f.actions.filter((k) => allowed(k)) });
+    // What it may do comes from its role, like any team member.
+    upsert({ ...f, name: f.name.trim(), actions: AI_ACTIONS.filter((a) => a.locked || allowed(a.key)).map((a) => a.key) });
     showToast(isNew ? 'تمت إضافة الموظف الذكي' : 'تم حفظ التعديلات', 'success');
     navigate('/team?tab=ai');
   };
 
-  const current: TemplateFields = { title: f.title, departments: f.departments, instructions: f.instructions, actions: f.actions };
+  const current: TemplateFields = { title: f.title, departments: f.departments, instructions: f.instructions };
   const applyTemplate = async (key: string): Promise<void> => {
     if (key === tplKey) return;
     if (!sameFields(current, templateFields(tplKey))) {
       const ok = await confirm({
         title: 'تغيير القالب؟',
-        message: 'سيتم استبدال المسمى والقسم والتعليمات والأفعال التي عدّلتها بقيم القالب الجديد.',
+        message: 'سيتم استبدال المسمى والقسم والتعليمات التي عدّلتها بقيم القالب الجديد.',
         confirmText: 'نعم، استبدل',
       });
       if (!ok) return;
@@ -149,7 +150,7 @@ function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; i
                   <option value="">موظف ذكي فارغ</option>
                   {AI_AGENT_TEMPLATES.map((t) => <option key={t.key} value={t.key}>{t.label} — قسم {t.deptName}</option>)}
                 </Select>
-                <p className="mt-1 text-[12px] text-muted-light dark:text-muted-dark">يملأ المسمى والقسم والتعليمات والأفعال، ويمكنك تعديلها بعد ذلك.</p>
+                <p className="mt-1 text-[12px] text-muted-light dark:text-muted-dark">يملأ المسمى والقسم والتعليمات، ويمكنك تعديلها بعد ذلك.</p>
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
@@ -167,32 +168,13 @@ function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; i
             <p className="text-[12px] text-muted-light dark:text-muted-dark">يظهر للعملاء بهذا الاسم، ولفريقك بعلامة 🤖 في المحادثات والإسناد.</p>
           </Section>
 
-          <Section title="الدور والصلاحيات" hint="نفس الأدوار التي تعطيها لفريقك. الدور يحدد الأفعال التي يمكنه القيام بها.">
+          <Section title="الدور" hint="نفس الأدوار التي تعطيها لفريقك، ويعمل الموظف الذكي بصلاحيات دوره.">
             <Select label="الدور" value={f.roleId} onChange={(e) => set({ roleId: e.target.value })}>
               {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </Select>
             <p className="text-[12px] text-muted-light dark:text-muted-dark">
               عدّل صلاحيات الأدوار من <Link to="/team/roles" className="font-semibold text-primary hover:underline">الأدوار والصلاحيات</Link>.
             </p>
-            <div className="space-y-2">
-              <p className="text-small font-medium">الأفعال</p>
-              {AI_ACTIONS.map((a) => {
-                const ok = allowed(a.key);
-                const on = a.locked || (ok && f.actions.includes(a.key));
-                return (
-                  <label key={a.key} className={cn('flex items-start gap-2.5 rounded-lg border border-border-light p-2.5 dark:border-border-dark', ok && !a.locked ? 'cursor-pointer' : 'opacity-70')}>
-                    <input type="checkbox" className={cn(box, 'mt-0.5')} checked={on} disabled={!ok || a.locked} onChange={() => set({ actions: toggleIn(f.actions, a.key) })} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-small font-medium">{a.label}</span>
-                      <span className="block text-[11.5px] text-muted-light dark:text-muted-dark">
-                        {ok ? a.hint : `دور «${role?.name ?? '—'}» لا يملك هذه الصلاحية`}
-                      </span>
-                    </span>
-                    {!ok && <Lock className="mt-0.5 h-3.5 w-3.5 flex-none text-muted-light dark:text-muted-dark" />}
-                  </label>
-                );
-              })}
-            </div>
           </Section>
 
           <Section title="العمل" hint="مثل أي موظف: تُسند إليه محادثات أقسامه على قنواته.">
