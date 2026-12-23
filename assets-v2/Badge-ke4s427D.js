@@ -1,1 +1,0 @@
-import{br as r,ba as s}from"./index-BFF7kVqw.js";function a({className:e,...n}){return r.jsx("span",{className:s("inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-small font-medium border",e),...n})}export{a as B};
