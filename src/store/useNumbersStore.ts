@@ -309,8 +309,9 @@ export interface OwnedNumber {
   status: NumberStatus;
   label: string;
   /** Where incoming calls and texts go. */
-  route: { kind: 'auto' | 'department' | 'agent' | 'ai'; id?: string };
-  /* kind 'ai': the AI voice assistant answers; `id` is the backup agent it hands calls to. */
+  route: { kind: 'auto' | 'department' | 'agent' | 'ai' | 'ivr'; id?: string; menuId?: string };
+  /* kind 'ai': the AI voice assistant answers; `id` is the backup agent it hands calls to.
+     kind 'ivr': the voice menu `menuId` answers; `id` is the backup agent (menu off or failed). */
   /** Forward incoming calls to another phone instead. */
   forwardTo?: string;
   autoRenew: boolean;
@@ -343,6 +344,10 @@ export interface CommLog {
   };
   /** A test call from the browser (no number, no line minute). */
   test?: boolean;
+  /** Came through a voice menu: the keys pressed, as read by people. */
+  ivr?: { menuId: string; path: string };
+  /** The caller left a voicemail: recorded, and transcribed when the menu asks for it. */
+  voicemail?: { transcript?: string; departmentId: string };
 }
 
 export interface NumbersTx {
@@ -399,6 +404,7 @@ interface NumbersState {
 }
 
 const STORAGE_KEY = 'qhub_numbers_v7';
+const IVR_MIGRATED = 'qhub_numbers_ivr_v1';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -411,15 +417,30 @@ export function smsParts(text: string): number {
   return Math.max(1, Math.ceil(text.length / per));
 }
 
+/* Demo: calls that went through the voice menu on num_us1 (seeded and migrated into old demo data). */
+const IVR_SEED_LOGS: CommLog[] = [
+  {
+    id: 'l_vm1', at: iso(-0.6), numberId: 'num_us1', kind: 'call_in', peer: '+12025550174', durationSec: 48, costUsd: 0.012, status: 'completed',
+    ivr: { menuId: 'ivr_main', path: 'خارج مواعيد العمل · البريد الصوتي' },
+    voicemail: { departmentId: 'd2', transcript: 'مرحبًا، معك خالد. طلبت جهازين الأسبوع الماضي ولم يصلني رقم الشحنة. أرجو الاتصال بي على هذا الرقم بعد الساعة الرابعة. شكرًا.' },
+  },
+  { id: 'l_ivr2', at: iso(-0.8), numberId: 'num_us1', kind: 'call_in', peer: '+13125550199', durationSec: 22, costUsd: 0.006, status: 'missed', ivr: { menuId: 'ivr_main', path: 'لم يضغط شيئًا · خدمة العملاء (لم يرد أحد)' } },
+];
+const IVR_SEED_TX: NumbersTx[] = [
+  { id: 't_vm1', at: iso(-0.6), kind: 'call', usd: -0.012, note: 'مكالمة واردة من +12025550174 — 1 د · البريد الصوتي' },
+  { id: 't_ivr2', at: iso(-0.8), kind: 'call', usd: -0.006, note: 'مكالمة واردة من +13125550199 — 1 د · القائمة الصوتية' },
+];
+
 function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceAgent'> {
   const numbers: OwnedNumber[] = [
-    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20) },
+    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a1', menuId: 'ivr_main' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20) },
     { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: iso(18) },
     // Demo: the card declined this number's renewal → suspended until the client pays it.
     { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'suspended', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1' }, autoRenew: true, record: false, boughtAt: iso(-33), renewsAt: iso(-3) },
   ];
   const logs: CommLog[] = [
-    { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 } },
+    { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 }, ivr: { menuId: 'ivr_main', path: '1 · المبيعات' } },
+    ...IVR_SEED_LOGS,
     { id: 'l2', at: iso(-0.3), numberId: 'num_gb1', kind: 'call_out', peer: '+96891234567', durationSec: 95, costUsd: 0.36, status: 'completed' },
     { id: 'l3', at: iso(-0.5), numberId: 'num_us1', kind: 'sms_out', peer: '+13105550123', costUsd: 0.012, status: 'delivered' },
     { id: 'l4', at: iso(-1), numberId: 'num_gb1', kind: 'call_in', peer: '+447911123456', costUsd: 0, status: 'missed' },
@@ -437,6 +458,7 @@ function seed(): Pick<NumbersState, 'balance' | 'autoRecharge' | 'numbers' | 'lo
   const tx: NumbersTx[] = [
     { id: 't0', at: iso(-41), kind: 'topup', usd: 10, note: 'شحن رصيد — Visa •••• 4242' },
     { id: 't4', at: iso(-0.3), kind: 'call', usd: -0.36, note: 'مكالمة إلى +96891234567 — 2 د' },
+    ...IVR_SEED_TX,
     { id: 't5', at: iso(-0.1), kind: 'call', usd: -0.072, note: 'مكالمة واردة من +12125550188 — 4 د + تسجيل', split: { callUsd: 0.052, recordingUsd: 0.02 } },
     { id: 't7', at: iso(-0.2), kind: 'call', usd: -0.42, note: 'مكالمة واردة من +447700900611 — 3 د · المساعد الصوتي + تسجيل', split: { callUsd: 0.045, aiUsd: 0.36, recordingUsd: 0.015 } },
     { id: 't6', at: iso(-0.5), kind: 'sms', usd: -0.012, note: 'SMS إلى +13105550123' },
@@ -472,7 +494,21 @@ function load(): ReturnType<typeof seed> {
       const va = { ...base.voiceAgent, ...(saved.voiceAgent ?? {}) };
       if (!VOICE_AI.dialects.includes(va.dialect)) va.dialect = VOICE_AI.dialects[0];
       va.voice = validVoice(va.dialect, va.voice);
-      return { ...base, ...saved, voiceAgent: va };
+      const out = { ...base, ...saved, voiceAgent: va };
+      // Older demo data: add the voice-menu demo once (its calls, and the sales line answered by the menu).
+      if (!localStorage.getItem(IVR_MIGRATED)) {
+        localStorage.setItem(IVR_MIGRATED, '1');
+        const ids = new Set(out.logs.map((l) => l.id));
+        out.logs = [...out.logs, ...IVR_SEED_LOGS.filter((l) => !ids.has(l.id))].sort((a, b) => b.at.localeCompare(a.at));
+        const tids = new Set(out.tx.map((t) => t.id));
+        const addTx = IVR_SEED_TX.filter((t) => !tids.has(t.id));
+        out.tx = [...out.tx, ...addTx].sort((a, b) => b.at.localeCompare(a.at));
+        out.balance = r4(out.balance + addTx.reduce((a, t) => a + t.usd, 0));
+        out.numbers = out.numbers.map((n) => (n.id === 'num_us1' && n.route.kind === 'agent' ? { ...n, route: { kind: 'ivr', id: n.route.id, menuId: 'ivr_main' } } : n));
+        const { balance, autoRecharge, numbers, logs, tx, docs, voiceAgent } = out;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ balance, autoRecharge, numbers, logs, tx, docs, voiceAgent }));
+      }
+      return out;
     }
   } catch {
     /* seed */

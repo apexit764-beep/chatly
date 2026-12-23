@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import * as FLAG_SVG from 'country-flag-icons/string/3x2';
 import {
   ArrowDownLeft,
@@ -28,6 +28,8 @@ import {
   Wallet,
   Lock,
   Info,
+  ListTree,
+  Voicemail as VoicemailIcon,
 } from 'lucide-react';
 import { Button, Card, Drawer, Input, Modal, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -74,10 +76,15 @@ import { cn } from '@/utils/cn';
 import { demoRecordingWav } from '@/utils/demoRecording';
 import { URGENCY_LABEL, VOICE_SCENARIOS } from '@/utils/voiceScenarios';
 import { useInboxStore } from '@/store/useInboxStore';
+import { useIvrStore } from '@/store/useIvrStore';
+import { IvrTab } from '@/components/numbers/IvrTab';
+import { IvrSimulator } from '@/components/numbers/IvrSimulator';
+import { VOICE_BLOCKED, useVoiceSample, voiceAvailability } from '@/components/numbers/voice';
 import { useKnowledgeStore } from '@/store/useKnowledgeStore';
 import { useIntegrationStore } from '@/store/useIntegrationStore';
 
-type Tab = 'mine' | 'buy' | 'ai' | 'logs' | 'tx';
+type Tab = 'mine' | 'buy' | 'ai' | 'ivr' | 'logs' | 'tx';
+const TABS: Tab[] = ['mine', 'ai', 'ivr', 'logs', 'tx'];
 
 const ALL_TYPES: NumberType[] = ['local', 'mobile', 'tollfree'];
 
@@ -130,7 +137,9 @@ export default function Numbers(): JSX.Element {
   const { has } = usePermission();
   const canManage = has('numbers.manage');
   const canUse = has('numbers.use');
-  const [tab, setTab] = useState<Tab>('mine');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'mine'));
+  const [logFilter, setLogFilter] = useState<LogFilter>('all');
   const [buyOpen, setBuyOpen] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [dial, setDial] = useState<{ open: boolean; from?: string; to?: string; mode?: 'call' | 'sms' }>({ open: false });
@@ -147,6 +156,7 @@ export default function Numbers(): JSX.Element {
   const tabs: [Tab, string, number | null][] = [
     ['mine', 'أرقامي', s.numbers.length],
     ['ai', 'المساعد الصوتي', null],
+    ['ivr', 'الرد الآلي (IVR)', null],
     ['logs', 'المكالمات والرسائل', s.logs.length],
     ['tx', 'حركات الرصيد', null],
   ];
@@ -228,7 +238,7 @@ export default function Numbers(): JSX.Element {
                 key={key}
                 role="tab"
                 aria-selected={tab === key}
-                onClick={() => setTab(key)}
+                onClick={() => { setTab(key); if (key === 'logs') setLogFilter('all'); }}
                 className={cn('px-4 h-9 rounded-full text-small font-semibold inline-flex items-center gap-1.5 transition-colors', tab === key ? 'bg-primary text-white shadow-sm' : 'text-muted-light dark:text-muted-dark hover:text-current')}
                 style={tab === key ? { color: '#fff' } : undefined}
               >
@@ -250,7 +260,8 @@ export default function Numbers(): JSX.Element {
             />
           )}
           {tab === 'ai' && <VoiceAssistant canManage={canManage} canUse={canUse} onSettings={setSettingsId} />}
-          {tab === 'logs' && <Logs canUse={canUse} canManage={canManage} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
+          {tab === 'ivr' && <IvrTab canManage={canManage} onVoicemails={() => { setLogFilter('voicemail'); setTab('logs'); }} />}
+          {tab === 'logs' && <Logs kind={logFilter} onKind={setLogFilter} canUse={canUse} canManage={canManage} onRedial={(from, to, mode) => setDial({ open: true, from, to, mode })} />}
           {tab === 'tx' && <TxList />}
         </div>
       </Card>
@@ -298,6 +309,7 @@ function MyNumbers({
 }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const agents = useDataStore((s) => s.agents);
+  const menus = useIvrStore((s) => s.menus);
   if (numbers.length === 0) {
     return (
       <div className="py-12 text-center">
@@ -310,6 +322,8 @@ function MyNumbers({
   const routeLabel = (n: OwnedNumber): string =>
     n.forwardTo
       ? `تحويل إلى ${n.forwardTo}`
+      : n.route.kind === 'ivr'
+        ? `القائمة الصوتية «${menus.find((m) => m.id === n.route.menuId)?.name ?? '—'}»${menus.find((m) => m.id === n.route.menuId)?.active === false ? ' — متوقفة، ترن عند الموظف الاحتياطي' : ''}`
       : n.route.kind === 'ai'
         ? `المساعد الصوتي (AI)${agents.find((a) => a.id === n.route.id) ? ` · احتياطي: ${agents.find((a) => a.id === n.route.id)!.name}` : ''}`
         : (n.route.kind === 'agent' && agents.find((a) => a.id === n.route.id)?.name) || 'لم يُحدَّد موظف';
@@ -408,7 +422,14 @@ function MyNumbers({
       })}
       {incoming && (incoming.route.kind === 'ai'
         ? <AiCallModal numberId={incoming.id} onClose={() => setIncoming(null)} />
-        : <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />)}
+        : incoming.route.kind === 'ivr' && !incoming.forwardTo && menus.find((m) => m.id === incoming.route.menuId && m.active)
+          ? (
+            <Modal open onClose={() => setIncoming(null)} title={`مكالمة واردة على ${incoming.e164}`} size="sm">
+              <IvrSimulator menu={menus.find((m) => m.id === incoming.route.menuId)!} />
+              <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3">أنت المتصل: اضغط «اتصال» واختر من القائمة.</p>
+            </Modal>
+          )
+          : <IncomingCall n={incoming} answerer={routeLabel(incoming)} onClose={() => setIncoming(null)} />)}
     </div>
   );
 }
@@ -574,9 +595,10 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
 
   const pay = usePay();
   const agents = useDataStore((s) => s.agents);
-  const [agentId, setAgentId] = useState(agents[0]?.id ?? '');
-  const [answerAi, setAnswerAi] = useState(false);
-  const routeOf = (): OwnedNumber['route'] => ({ kind: answerAi ? 'ai' : 'agent', id: agentId });
+  const [agentId, setAgentId] = useState(agents.find((a) => !a.isAi)?.id ?? '');
+  const [answerer, setAnswerer] = useState<Answerer>('agent');
+  const [menuId, setMenuId] = useState('');
+  const routeOf = (): OwnedNumber['route'] => routeFor(answerer, agentId, menuId, !!offer?.caps.includes('voice'));
   const [record, setRecord] = useState(false);
   const doBuy = (): void => {
     if (!confirm || !offer) return;
@@ -657,7 +679,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-small text-muted-light dark:text-muted-dark">{offer && `${moneyExact(offer.monthlyUsd)} / شهر`}</span>
-                  <Button size="sm" className="text-white" onClick={() => { setRecord(false); setAnswerAi(false); setConfirm(num); }}>شراء</Button>
+                  <Button size="sm" className="text-white" onClick={() => { setRecord(false); setAnswerer('agent'); setConfirm(num); }}>شراء</Button>
                 </div>
               </div>
             ))}
@@ -689,7 +711,7 @@ function BuyNumber({ onBought }: { onBought: (country: string, needsDocs: boolea
                 ? 'لن يُخصم شيء الآن — بعد اعتماد المستندات تدفع الشهر الأول ويتفعّل الرقم.'
                 : 'يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو مفيش بطاقة. وبعدها يتجدد شهريًا من نفس البطاقة.'}
             </p>
-            <AnswererPicker ai={answerAi} onAi={setAnswerAi} agentId={agentId} onAgent={setAgentId} voice={offer.caps.includes('voice')} />
+            <AnswererPicker mode={answerer} onMode={setAnswerer} menuId={menuId} onMenu={setMenuId} agentId={agentId} onAgent={setAgentId} voice={offer.caps.includes('voice')} />
             {offer.caps.includes('voice') && <RecordToggle checked={record} onChange={setRecord} />}
           </div>
         )}
@@ -802,12 +824,14 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const [forward, setForward] = useState('');
   const [autoRenew, setAutoRenew] = useState(true);
   const [record, setRecord] = useState(false);
-  const [answerAi, setAnswerAi] = useState(false);
+  const [answerer, setAnswerer] = useState<Answerer>('agent');
+  const [menuId, setMenuId] = useState('');
   useEffect(() => {
     if (!n) return;
     setLabel(n.label);
-    setAgentId((n.route.kind === 'agent' || n.route.kind === 'ai') && n.route.id ? n.route.id : agents[0]?.id ?? '');
-    setAnswerAi(n.route.kind === 'ai');
+    setAgentId(n.route.id && agents.some((a) => a.id === n.route.id && !a.isAi) ? n.route.id : agents.find((a) => !a.isAi)?.id ?? '');
+    setAnswerer(n.route.kind === 'ai' || n.route.kind === 'ivr' ? n.route.kind : 'agent');
+    setMenuId(n.route.menuId ?? '');
     setForward(n.forwardTo ?? '');
     setAutoRenew(n.autoRenew);
     setRecord(!!n.record);
@@ -816,7 +840,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
   const save = (): void => {
     if (!n) return;
     if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast('رقم التحويل لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx', 'error');
-    update(n.id, { label: label.trim() || n.label, route: { kind: answerAi ? 'ai' : 'agent', id: agentId }, forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew, record });
+    update(n.id, { label: label.trim() || n.label, route: routeFor(answerer, agentId, menuId, n.caps.includes('voice')), forwardTo: forward.replace(/\s/g, '') || undefined, autoRenew, record });
     showToast('تم حفظ إعدادات الرقم', 'success');
     onClose();
   };
@@ -840,7 +864,7 @@ function NumberSettings({ id, onClose }: { id: string | null; onClose: () => voi
         <div className="p-5 space-y-4">
           <p className="text-h3 font-bold"><Ltr>{n.e164}</Ltr></p>
           <Input label="اسم الرقم" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <AnswererPicker ai={answerAi} onAi={setAnswerAi} agentId={agentId} onAgent={setAgentId} voice={n.caps.includes('voice')} />
+          <AnswererPicker mode={answerer} onMode={setAnswerer} menuId={menuId} onMenu={setMenuId} agentId={agentId} onAgent={setAgentId} voice={n.caps.includes('voice')} />
           <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="لو حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة." />
           <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3">
             <span>
@@ -1118,7 +1142,7 @@ function RecordingCell({ log, canDownload }: { log: CommLog; canDownload: boolea
     },
     [],
   );
-  if (!log.recording || !log.durationSec) return <span className="text-muted-light dark:text-muted-dark">—</span>;
+  if ((!log.recording && !log.voicemail) || !log.durationSec) return <span className="text-muted-light dark:text-muted-dark">—</span>;
   if (Date.now() - new Date(log.at).getTime() > RECORDING.retentionDays * 86_400_000) {
     return <span className="text-[12px] text-muted-light dark:text-muted-dark">انتهت مدة الحفظ</span>;
   }
@@ -1141,7 +1165,7 @@ function RecordingCell({ log, canDownload }: { log: CommLog; canDownload: boolea
   const download = (): void => {
     const a = document.createElement('a');
     a.href = src();
-    a.download = `call-${log.peer.replace('+', '')}-${log.at.slice(0, 10)}.wav`;
+    a.download = `${log.voicemail ? 'voicemail' : 'call'}-${log.peer.replace('+', '')}-${log.at.slice(0, 10)}.wav`;
     a.click();
   };
   return (
@@ -1162,17 +1186,21 @@ function RecordingCell({ log, canDownload }: { log: CommLog; canDownload: boolea
   );
 }
 
-function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boolean; onRedial: (from: string, to: string, mode: 'call' | 'sms') => void }): JSX.Element {
+type LogFilter = 'all' | 'call' | 'sms' | 'voicemail';
+
+function Logs({ kind, onKind, canUse, canManage, onRedial }: { kind: LogFilter; onKind: (k: LogFilter) => void; canUse: boolean; canManage: boolean; onRedial: (from: string, to: string, mode: 'call' | 'sms') => void }): JSX.Element {
   const logs = useNumbersStore((s) => s.logs);
   const numbers = useNumbersStore((s) => s.numbers);
-  const [kind, setKind] = useState<'all' | 'call' | 'sms'>('all');
+  const departments = useDataStore((s) => s.departments);
   const [details, setDetails] = useState<string | null>(null);
-  const list = useMemo(() => logs.filter((l) => kind === 'all' || l.kind.startsWith(kind)), [logs, kind]);
+  const [vm, setVm] = useState<CommLog | null>(null);
+  const list = useMemo(() => logs.filter((l) => kind === 'all' || (kind === 'voicemail' ? !!l.voicemail : l.kind.startsWith(kind))), [logs, kind]);
   return (
     <div className="space-y-3">
-      <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="النوع" className="h-10 px-3 rounded-input border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark text-body">
+      <select value={kind} onChange={(e) => onKind(e.target.value as LogFilter)} aria-label="النوع" className="h-10 px-3 rounded-input border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark text-body">
         <option value="all">الكل</option>
         <option value="call">المكالمات</option>
+        <option value="voicemail">البريد الصوتي</option>
         <option value="sms">الرسائل</option>
       </select>
       {list.length === 0 ? (
@@ -1201,11 +1229,21 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
                             الملخص والتفاصيل
                           </button>
                         </>
+                      ) : l.voicemail ? (
+                        <>
+                          <span className="inline-flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400">
+                            <VoicemailIcon className="h-4 w-4" /> بريد صوتي
+                          </span>
+                          <button type="button" onClick={() => setVm(l)} className="block text-[12px] font-semibold text-primary hover:underline mt-0.5">
+                            {l.voicemail.transcript ? 'نص الرسالة' : 'التفاصيل'}
+                          </button>
+                        </>
                       ) : (
                         <span className={cn('inline-flex items-center gap-1.5 font-medium', missed ? 'text-danger' : k.tone)}>
                           {missed ? <PhoneMissed className="h-4 w-4" /> : <k.Icon className="h-4 w-4" />} {missed ? 'مكالمة فائتة' : k.label}
                         </span>
                       )}
+                      {l.ivr && <span className="flex items-center gap-1 whitespace-normal max-w-[15rem] text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5"><ListTree className="h-3 w-3" /> {l.ivr.path}</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={destOf(l.peer)?.code} /><Ltr>{l.peer}</Ltr></span></td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><Ltr>{numbers.find((n) => n.id === l.numberId)?.e164 ?? '—'}</Ltr></td>
@@ -1242,6 +1280,36 @@ function Logs({ canUse, canManage, onRedial }: { canUse: boolean; canManage: boo
         </div>
       )}
       <CallDetailsModal logId={details} onClose={() => setDetails(null)} canDownload={canManage} />
+      <Modal open={!!vm} onClose={() => setVm(null)} title="رسالة البريد الصوتي" size="md">
+        {vm?.voicemail && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap text-small">
+              <span className="inline-flex items-center gap-2"><Flag code={destOf(vm.peer)?.code} /><Ltr>{vm.peer}</Ltr></span>
+              <span className="text-muted-light dark:text-muted-dark">{when(vm.at)}</span>
+            </div>
+            <RecordingCell log={vm} canDownload={canManage} />
+            {vm.voicemail.transcript ? (
+              <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
+                <p className="text-[12px] font-semibold text-muted-light dark:text-muted-dark">النص (تحويل تلقائي)</p>
+                <p className="text-small mt-1 leading-relaxed">{vm.voicemail.transcript}</p>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">تحويل الرسالة لنص غير مفعّل في هذه القائمة.</p>
+            )}
+            <p className="text-[12px] text-muted-light dark:text-muted-dark">
+              وصلت إلى قسم {departments.find((d) => d.id === vm.voicemail!.departmentId)?.name ?? '—'}{vm.ivr ? ` · ${vm.ivr.path}` : ''}
+            </p>
+            {canUse && (
+              <div className="flex gap-2">
+                <Button size="sm" className="text-white" onClick={() => { setVm(null); onRedial(vm.numberId, vm.peer, 'call'); }}><Phone className="h-4 w-4" /> معاودة الاتصال</Button>
+                {numbers.find((n) => n.id === vm.numberId)?.caps.includes('sms') && (
+                  <Button size="sm" variant="secondary" onClick={() => { setVm(null); onRedial(vm.numberId, vm.peer, 'sms'); }}><MessageSquare className="h-4 w-4" /> رسالة</Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -1293,56 +1361,79 @@ function splitText(sp: { callUsd: number; aiUsd?: number; recordingUsd?: number 
 }
 
 /** Who answers a number's calls: an agent, or the AI voice assistant with an agent as backup. */
+type Answerer = 'agent' | 'ai' | 'ivr';
+
+/** Who answers calls on a number: a person, the AI voice assistant, or a voice menu (IVR). */
 function AnswererPicker({
-  ai,
-  onAi,
+  mode,
+  onMode,
+  menuId,
+  onMenu,
   agentId,
   onAgent,
   voice,
 }: {
-  ai: boolean;
-  onAi: (v: boolean) => void;
+  mode: Answerer;
+  onMode: (v: Answerer) => void;
+  menuId: string;
+  onMenu: (id: string) => void;
   agentId: string;
   onAgent: (id: string) => void;
   voice: boolean;
 }): JSX.Element {
-  const agents = useDataStore((s) => s.agents);
+  const allAgents = useDataStore((s) => s.agents);
+  const agents = useMemo(() => allAgents.filter((a) => !a.isAi), [allAgents]);
+  const menus = useIvrStore((s) => s.menus);
   const availability = voiceAvailability();
   const aiBlocked = availability !== 'available';
+  const choices: [Answerer, string, string, JSX.Element][] = [
+    ['agent', 'موظف', 'ترن المكالمة عند الموظف المسؤول', <Phone key="p" className="h-4 w-4 text-primary" />],
+    ['ai', 'المساعد الصوتي (AI)', aiBlocked ? VOICE_BLOCKED[availability as Exclude<VoiceAvailability, 'available'>].title : 'يرد ويجمع البيانات ويلخّص المكالمة', <Bot key="b" className="h-4 w-4 text-violet-600" />],
+    ['ivr', 'قائمة صوتية (IVR)', menus.length ? 'يختار المتصل القسم بالضغط على الأرقام' : 'أنشئ قائمة أولًا من تاب «الرد الآلي (IVR)»', <ListTree key="l" className="h-4 w-4 text-amber-600" />],
+  ];
   return (
     <div className="space-y-2">
       {voice && (
         <div>
           <p className="text-small font-medium mb-1.5">من يرد على المكالمات؟</p>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              [false, 'موظف', 'ترن المكالمة عند الموظف المسؤول'],
-              [true, 'المساعد الصوتي (AI)', 'يرد ويجمع البيانات ويلخّص المكالمة'],
-            ].map(([v, t, d]) => (
+          <div className="grid grid-cols-1 gap-2">
+            {choices.map(([v, t, d, icon]) => (
               <button
-                key={String(v)}
+                key={v}
                 type="button"
-                disabled={v === true && aiBlocked}
-                onClick={() => onAi(v as boolean)}
-                className={cn('text-start rounded-xl border p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50', ai === v ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
+                disabled={(v === 'ai' && aiBlocked) || (v === 'ivr' && menus.length === 0)}
+                onClick={() => { onMode(v); if (v === 'ivr' && !menus.some((m) => m.id === menuId)) onMenu(menus[0]?.id ?? ''); }}
+                className={cn('text-start rounded-xl border px-3 py-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50', mode === v ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
               >
-                <span className="flex items-center gap-1.5 font-semibold text-small">{v ? <Bot className="h-4 w-4 text-violet-600" /> : <Phone className="h-4 w-4 text-primary" />} {t as string}</span>
-                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{v === true && aiBlocked ? VOICE_BLOCKED[availability as Exclude<VoiceAvailability, 'available'>].title : (d as string)}</span>
+                <span className="flex items-center gap-1.5 font-semibold text-small">{icon} {t}<span className="font-normal text-[11.5px] text-muted-light dark:text-muted-dark ms-1">— {d}</span></span>
               </button>
             ))}
           </div>
         </div>
       )}
-      <Select label={ai ? 'الموظف الاحتياطي' : 'الموظف المسؤول عن الرقم'} value={agentId} onChange={(e) => onAgent(e.target.value)}>
+      {voice && mode === 'ivr' && (
+        <Select label="القائمة الصوتية" value={menuId} onChange={(e) => onMenu(e.target.value)}>
+          {menus.map((m) => <option key={m.id} value={m.id}>{m.name}{m.active ? '' : ' (متوقفة)'}</option>)}
+        </Select>
+      )}
+      <Select label={mode === 'agent' || !voice ? 'الموظف المسؤول عن الرقم' : 'الموظف الاحتياطي'} value={agentId} onChange={(e) => onAgent(e.target.value)}>
         {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </Select>
       <p className="text-[12px] text-muted-light dark:text-muted-dark">
-        {ai
-          ? `تتحوّل إليه المكالمة إذا طلب المتصل موظفًا، وتصله الرسائل. دقيقة المساعد ${rateMoney(VOICE_AI.perMinUsd)} من رصيد الاتصالات، إضافة إلى دقيقة الخط.`
-          : 'ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.'}
+        {!voice || mode === 'agent'
+          ? 'ترن عنده المكالمات الواردة وتصله الرسائل على هذا الرقم.'
+          : mode === 'ai'
+            ? `تتحوّل إليه المكالمة إذا طلب المتصل موظفًا، وتصله الرسائل. دقيقة المساعد ${rateMoney(VOICE_AI.perMinUsd)} من رصيد الاتصالات، إضافة إلى دقيقة الخط.`
+            : 'ترن عنده المكالمة لو القائمة متوقفة، وتصله الرسائل. دقائق القائمة تُحتسب كمكالمة واردة.'}
       </p>
     </div>
   );
+}
+
+/** The route a number gets from the picker. */
+function routeFor(mode: Answerer, agentId: string, menuId: string, voice: boolean): OwnedNumber['route'] {
+  if (!voice || mode === 'agent') return { kind: 'agent', id: agentId };
+  return mode === 'ai' ? { kind: 'ai', id: agentId } : { kind: 'ivr', id: agentId, menuId };
 }
 
 type CallPhase = 'idle' | 'connecting' | 'listening' | 'speaking' | 'ended';
@@ -1564,41 +1655,6 @@ function AiCallModal({ numberId, onClose }: { numberId: string; onClose: () => v
  * What the admin allows for the voice assistant. The demo can show the other states with
  * `?ai=plan|off|suspended` in the address; the real value comes from the backend.
  */
-function voiceAvailability(): VoiceAvailability {
-  const q = new URLSearchParams(window.location.search).get('ai');
-  return q === 'plan' || q === 'off' || q === 'suspended' ? q : VOICE_AI.availability;
-}
-
-const VOICE_BLOCKED: Record<Exclude<VoiceAvailability, 'available'>, { title: string; text: string }> = {
-  plan: { title: 'المساعد الصوتي غير متاح في باقتك', text: 'رقّ باقتك لتفعيل المساعد الصوتي بالذكاء الاصطناعي على أرقامك.' },
-  off: { title: 'المساعد الصوتي غير متاح حاليًا', text: 'الخدمة متوقفة مؤقتًا، والمكالمات على أرقامك ترن عند الموظف الاحتياطي لكل رقم.' },
-  suspended: { title: 'أوقفته الإدارة', text: 'أوقفت إدارة Qhub المساعد الصوتي لحسابك، والمكالمات ترن عند الموظف الاحتياطي لكل رقم. تواصل مع الدعم لإعادة تفعيله.' },
-};
-
-/** Plays the voice's sample greeting. The demo speaks it with the browser; the real sample is the admin's recorded one. */
-function useVoiceSample(): { playing: string | null; play: (voiceId: string, text: string) => void } {
-  const [playing, setPlaying] = useState<string | null>(null);
-  const showToast = useUIStore((s) => s.showToast);
-  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* none */ } }, []);
-  const play = (voiceId: string, text: string): void => {
-    const synth = window.speechSynthesis;
-    if (playing === voiceId) { synth?.cancel(); setPlaying(null); return; }
-    const v = VOICE_AI.voices.find((x) => x.id === voiceId);
-    if (!synth || !v) { showToast('العيّنة غير متاحة في هذا المتصفح', 'error'); return; }
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = v.dialect === 'egyptian' ? 'ar-EG' : 'ar-SA';
-    const ar = synth.getVoices().find((x) => x.lang.startsWith('ar'));
-    if (ar) u.voice = ar;
-    u.pitch = v.gender === 'female' ? 1.25 : 0.75;
-    u.onend = () => setPlaying(null);
-    u.onerror = () => setPlaying(null);
-    setPlaying(voiceId);
-    synth.speak(u);
-  };
-  return { playing, play };
-}
-
 function VoiceAssistant({ canManage, canUse, onSettings }: { canManage: boolean; canUse: boolean; onSettings: (id: string) => void }): JSX.Element {
   const settings = useNumbersStore((s) => s.voiceAgent);
   const save = useNumbersStore((s) => s.setVoiceAgent);

@@ -30,6 +30,7 @@ const AIBalanceCheckout = lazy(() => import('@pages/AIBalanceCheckout'));
 const Billing = lazy(() => import('@pages/Billing'));
 const Referral = lazy(() => import('@pages/Referral'));
 const Numbers = lazy(() => import('@pages/Numbers'));
+const IvrEditor = lazy(() => import('@/pages/IvrEditor'));
 const NumbersCheckout = lazy(() => import('@pages/NumbersCheckout'));
 const Developers = lazy(() => import('@pages/Developers'));
 const Integrations = lazy(() => import('@pages/Integrations'));
@@ -129,6 +130,7 @@ export default function App(): JSX.Element {
           <Route path="/team/ai/:id" element={<AiAgentEditor />} />
           <Route path="/team/:agentId" element={<AgentDetail />} />
           <Route path="/numbers" element={<Numbers />} />
+          <Route path="/numbers/ivr/:id" element={<IvrEditor />} />
           <Route path="/numbers/checkout" element={<NumbersCheckout />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/new" element={<IntegrationWizard />} />
