@@ -135,8 +135,8 @@ function Editor({ initial, isNew }: { initial: IvrMenu; isNew: boolean }): JSX.E
     for (const n of voiceNumbers) {
       const on = attached.includes(n.id);
       const was = n.route.kind === 'ivr' && n.route.menuId === menu.id;
-      if (on && !was) updateNumber(n.id, { route: { kind: 'ivr', id: n.route.id ?? backup, menuId: menu.id }, forwardTo: undefined });
-      if (!on && was) updateNumber(n.id, { route: { kind: 'agent', id: n.route.id ?? backup } });
+      if (on && !was) updateNumber(n.id, { route: { kind: 'ivr', id: n.route.id ?? backup, departmentId: n.route.departmentId, menuId: menu.id }, forwardTo: undefined });
+      if (!on && was) updateNumber(n.id, { route: { kind: 'agent', id: n.route.id ?? backup, departmentId: n.route.departmentId } });
     }
     showToast(isNew ? 'تم إنشاء القائمة' : 'تم حفظ القائمة', 'success');
     navigate('/numbers?tab=ivr');

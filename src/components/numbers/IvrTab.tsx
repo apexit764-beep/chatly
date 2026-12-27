@@ -37,7 +37,7 @@ function MenuCard({ m, canManage, onTest }: { m: IvrMenu; canManage: boolean; on
       confirmText: 'نعم، احذف',
     });
     if (!ok) return;
-    used.forEach((n) => update(n.id, { route: { kind: 'agent', id: n.route.id } }));
+    used.forEach((n) => update(n.id, { route: { kind: 'agent', id: n.route.id, departmentId: n.route.departmentId } }));
     remove(m.id);
     showToast('تم حذف القائمة', 'success');
   };

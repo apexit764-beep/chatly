@@ -32,6 +32,8 @@ const Referral = lazy(() => import('@pages/Referral'));
 const Numbers = lazy(() => import('@pages/Numbers'));
 const IvrEditor = lazy(() => import('@/pages/IvrEditor'));
 const NumbersCheckout = lazy(() => import('@pages/NumbersCheckout'));
+const NumbersBuy = lazy(() => import('@pages/NumbersBuy'));
+const NumberDetail = lazy(() => import('@pages/NumberDetail'));
 const Developers = lazy(() => import('@pages/Developers'));
 const Integrations = lazy(() => import('@pages/Integrations'));
 const IntegrationDetail = lazy(() => import('@pages/IntegrationDetail'));
@@ -132,6 +134,8 @@ export default function App(): JSX.Element {
           <Route path="/numbers" element={<Numbers />} />
           <Route path="/numbers/ivr/:id" element={<IvrEditor />} />
           <Route path="/numbers/checkout" element={<NumbersCheckout />} />
+          <Route path="/numbers/buy" element={<NumbersBuy />} />
+          <Route path="/numbers/:id" element={<NumberDetail />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/new" element={<IntegrationWizard />} />
           <Route path="/integrations/:id" element={<IntegrationDetail />} />

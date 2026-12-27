@@ -12,10 +12,9 @@ import { cn } from '@/utils/cn';
 export type NumbersOrder =
   | { kind: 'buy'; usd: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
   | { kind: 'pay'; usd: number; numberId: string; e164: string; /** A suspended number's missed renewal. */ renewal?: boolean }
-  | { kind: 'topup'; usd: number };
+  | { kind: 'topup'; usd: number; numberId: string; e164: string };
 
 type Step = 'checkout' | 'processing' | 'success' | 'failed';
-const BACK = '/numbers';
 
 /** Paymob checkout for Qhub Numbers — reached when there's no saved card, or the saved one was declined. */
 export default function NumbersCheckout(): JSX.Element {
@@ -30,11 +29,14 @@ export default function NumbersCheckout(): JSX.Element {
   const currency = clientCurrency();
   const usable = cards.filter((c) => cardChargeOk(c.expiry));
   const [step, setStep] = useState<Step>('checkout');
+  const [boughtId, setBoughtId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>(usable[0]?.id ?? 'new');
   const [card, setCard] = useState({ number: '', name: '', exp: '', cvv: '' });
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  if (!order) return <Navigate to={BACK} replace />;
+  if (!order) return <Navigate to="/numbers" replace />;
+  // Back to the number's own page (a new number's once it exists); before buying, back to the table.
+  const back = order.kind === 'buy' ? (boughtId ? `/numbers/${boughtId}` : '/numbers/buy') : `/numbers/${order.numberId}`;
 
   const usingNew = selectedId === 'new';
   const newInvalid = usingNew && (card.number.replace(/\s/g, '').length < 13 || !card.name.trim() || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvv.length < 3);
@@ -42,7 +44,7 @@ export default function NumbersCheckout(): JSX.Element {
   const local = order.usd * currency.rate;
 
   const renewal = order.kind === 'pay' && !!order.renewal;
-  const title = order.kind === 'topup' ? 'شحن رصيد الاتصالات' : renewal ? 'تجديد إيجار رقم — شهر' : 'شراء رقم — الشهر الأول';
+  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد إيجار رقم — شهر' : 'شراء رقم — الشهر الأول';
   const pay = (): void => {
     if (newInvalid) return;
     setStep('processing');
@@ -50,9 +52,9 @@ export default function NumbersCheckout(): JSX.Element {
       const digits = card.number.replace(/\s/g, '');
       if (usingNew && (digits.endsWith('0000') || digits === '4000000000000002')) return setStep('failed');
       const label = usingNew ? `بطاقة جديدة •••• ${digits.slice(-4)}` : saved ? cardLabel(saved) : 'بطاقة';
-      if (order.kind === 'buy') buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record });
+      if (order.kind === 'buy') setBoughtId(buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record }).id ?? null);
       if (order.kind === 'pay') activatePaid(order.numberId);
-      if (order.kind === 'topup') topUp(order.usd, `شحن رصيد — ${label}`);
+      if (order.kind === 'topup') topUp(order.numberId, order.usd, `شحن رصيد — ${label}`);
       setStep('success');
     }, 1800);
   };
@@ -80,9 +82,9 @@ export default function NumbersCheckout(): JSX.Element {
           </div>
           <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الإيجار وإعادة تفعيل الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
           <p className="text-body text-muted-light dark:text-muted-dark mb-5">
-            {order.kind === 'topup' ? `أُضيف ${moneyExact(order.usd)} إلى رصيد الاتصالات.` : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
+            {order.kind === 'topup' ? <>أُضيف {moneyExact(order.usd)} إلى رصيد الرقم <bdi dir="ltr">{order.e164}</bdi>.</> : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
           </p>
-          <button onClick={() => navigate(BACK)} className="h-11 px-6 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium">العودة إلى الأرقام</button>
+          <button onClick={() => navigate(back)} className="h-11 px-6 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium">الانتقال إلى الرقم</button>
         </Card>
       </div>
     );
@@ -106,7 +108,7 @@ export default function NumbersCheckout(): JSX.Element {
   return (
     <div className="page-fade p-4 lg:p-6">
       <div className="max-w-4xl mx-auto">
-        <button onClick={() => navigate(BACK)} className="text-small text-muted-light dark:text-muted-dark hover:text-current flex items-center gap-1 mb-5">
+        <button onClick={() => navigate(back)} className="text-small text-muted-light dark:text-muted-dark hover:text-current flex items-center gap-1 mb-5">
           <ArrowLeft className="h-4 w-4" /> العودة
         </button>
         <h2 className="text-h1 font-bold text-center mb-2">إتمام الدفع</h2>
@@ -125,7 +127,7 @@ export default function NumbersCheckout(): JSX.Element {
               </div>
             </div>
             <div className="relative mt-5 space-y-2.5 rounded-xl bg-white/10 ring-1 ring-white/15 p-4 text-small">
-              {order.kind !== 'topup' && (
+              {(
                 <div className="flex justify-between">
                   <span className="opacity-80">الرقم</span>
                   <bdi dir="ltr" className="font-semibold">{order.e164}</bdi>
