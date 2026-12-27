@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, FastForward, MessageSquareText, Timer, UserRound, WifiOff, HelpCircle } from 'lucide-react';
+import { Check, ChevronLeft, FastForward, MessageSquareText, Timer, UserRound, WifiOff, HelpCircle, PhoneIncoming } from 'lucide-react';
+import { useInternalCallStore } from '@/store/useInternalCallStore';
 import { useDataStore } from '@/store/useDataStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -56,6 +57,16 @@ export function SimulationMenu(): JSX.Element {
     setOpen(false);
   };
 
+  /** A colleague who is online calls the signed-in person. */
+  const colleagueCalls = (): void => {
+    setOpen(false);
+    if (useInternalCallStore.getState().call) return showToast('لديك مكالمة جارية', 'info');
+    const pool = agents.filter((a) => !a.isAi && a.id !== currentAgentId && a.invitationStatus === 'active' && a.status !== 'offline');
+    const peer = pool[Math.floor(Math.random() * pool.length)];
+    if (!peer) return showToast('لا يوجد زميل متصل الآن', 'info');
+    useInternalCallStore.getState().ring(peer.id);
+  };
+
   const passWait = (): void => {
     const n = expire(true);
     showToast(n > 0 ? `انتهت مدة الانتظار، وحُوّلت ${n === 1 ? 'محادثة واحدة' : `${n} محادثات`} إلى موظف` : 'لا توجد محادثات بانتظار إجابة', n > 0 ? 'success' : 'info');
@@ -98,6 +109,12 @@ export function SimulationMenu(): JSX.Element {
           <button className={item} disabled={!simConversationId} onClick={() => { setPanelOpen(true); setOpen(false); }}>
             <MessageSquareText className="h-4 w-4 text-primary" />
             محادثة العميل
+          </button>
+          <div className="my-1.5 h-px bg-border-light dark:bg-border-dark" />
+          <p className="px-3 pt-1 pb-1 text-[11px] font-bold text-muted-light dark:text-muted-dark">المكالمات الداخلية</p>
+          <button className={item} onClick={colleagueCalls}>
+            <PhoneIncoming className="h-4 w-4 text-primary" />
+            زميل يتصل بك
           </button>
           <div className="my-1.5 h-px bg-border-light dark:bg-border-dark" />
           <p className="px-3 pt-1 pb-1 text-[11px] font-bold text-muted-light dark:text-muted-dark flex items-center gap-1">

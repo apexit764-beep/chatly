@@ -15,6 +15,7 @@ import { useLiveSimulator } from '@/hooks/useLiveSimulator';
 import { useAiQuestionsTimer } from '@/hooks/useAiQuestionsTimer';
 import { PhonePush } from '@components/aiQuestions/PhonePush';
 import { CustomerChatPanel } from '@components/aiQuestions/CustomerChatPanel';
+import { InternalCallWidget } from '@components/internalCalls/InternalCallWidget';
 import { useAutoClose } from '@/hooks/useAutoClose';
 import { useScheduledCampaigns } from '@/hooks/useScheduledCampaigns';
 import { usePlanChangeScheduler } from '@/hooks/usePlanChangeScheduler';
@@ -83,6 +84,7 @@ export function AppShell(): JSX.Element {
       </div>
       <PhonePush />
       <CustomerChatPanel />
+      <InternalCallWidget />
       {/* Setting up the company is the owner's job, not every seat's. */}
       {has('settings.edit') && <OnboardingModal />}
       <Toast />
