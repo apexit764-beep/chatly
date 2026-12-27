@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Card } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
+import { useVisibleNotifications } from '@/hooks/useVisibleNotifications';
 import { useUIStore } from '@/store/useUIStore';
 import { timeAgo, formatTime } from '@/utils/format';
 import { cn } from '@/utils/cn';
@@ -36,7 +37,7 @@ type Filter = 'all' | 'unread' | 'read';
 
 export default function Notifications(): JSX.Element {
   const navigate = useNavigate();
-  const notifications = useDataStore((s) => s.notifications);
+  const notifications = useVisibleNotifications();
   const markRead = useDataStore((s) => s.markNotificationRead);
   const markAllRead = useDataStore((s) => s.markAllNotificationsRead);
   const clearAll = useDataStore((s) => s.clearNotifications);

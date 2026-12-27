@@ -12,6 +12,9 @@ import { TrialExpiredModal } from '@components/billing/TrialExpiredModal';
 import { TrialBanner } from '@components/billing/TrialBanner';
 import { useUIStore } from '@/store/useUIStore';
 import { useLiveSimulator } from '@/hooks/useLiveSimulator';
+import { useAiQuestionsTimer } from '@/hooks/useAiQuestionsTimer';
+import { PhonePush } from '@components/aiQuestions/PhonePush';
+import { CustomerChatPanel } from '@components/aiQuestions/CustomerChatPanel';
 import { useAutoClose } from '@/hooks/useAutoClose';
 import { useScheduledCampaigns } from '@/hooks/useScheduledCampaigns';
 import { usePlanChangeScheduler } from '@/hooks/usePlanChangeScheduler';
@@ -35,6 +38,8 @@ export function AppShell(): JSX.Element {
   const focused = isInbox && inboxFocus;
   // Drives live activity (new messages, notifications, AI replies)
   useLiveSimulator();
+  // «أسئلة تحتاج إجابة»: hands a waiting conversation to a person once its wait runs out
+  useAiQuestionsTimer();
   // Closes idle conversations after the auto-close period in Settings › Conversations
   useAutoClose();
   // Sends due scheduled campaigns, failing those whose template is no longer approved
@@ -76,6 +81,8 @@ export function AppShell(): JSX.Element {
           {!isInbox && getAppMode() === 'client' && <Footer />}
         </div>
       </div>
+      <PhonePush />
+      <CustomerChatPanel />
       {/* Setting up the company is the owner's job, not every seat's. */}
       {has('settings.edit') && <OnboardingModal />}
       <Toast />

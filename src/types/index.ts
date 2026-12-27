@@ -57,6 +57,8 @@ export type PermissionKey =
   // AI & Knowledge Base
   | 'ai.view'
   | 'ai.configure'
+  /** «أسئلة تحتاج إجابة»: يرى أسئلة الحسابات المسنَد عليها، ويجيب عنها، ويغيّر مدة الانتظار، ويصله إشعارها. */
+  | 'ai.questions'
   | 'knowledge_base.view'
   | 'knowledge_base.manage'
   // Tags
@@ -399,6 +401,11 @@ export interface Notification {
   type: 'message' | 'conversation' | 'campaign' | 'system';
   /** Where clicking it goes, when that is more specific than its type. */
   link?: string;
+  /**
+   * Who sees it. Absent = everyone. A permission limits it to roles that hold it;
+   * a channel further limits it to staff assigned to that channel.
+   */
+  audience?: { permission: PermissionKey; channelId?: string };
 }
 
 export interface Integration {

@@ -20,11 +20,14 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useDataStore } from '@/store/useDataStore';
+import { useVisibleNotifications } from '@/hooks/useVisibleNotifications';
 import { useUIStore } from '@/store/useUIStore';
 import { useThemeStore } from '@/store/useThemeStore';
 import { useLanguageStore } from '@/store/useLanguageStore';
 import { Avatar, useConfirm } from '@components/ui';
 import { HeaderSearch } from '@components/ui/HeaderSearch';
+import { SimulationMenu } from '@components/aiQuestions/SimulationMenu';
+import { getAppMode } from '@/utils/mode';
 import { timeAgo } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -79,7 +82,7 @@ export function TopHeader(): JSX.Element {
     });
     if (ok) logout();
   };
-  const notifications = useDataStore((s) => s.notifications);
+  const notifications = useVisibleNotifications();
   const markAllNotifsRead = useDataStore((s) => s.markAllNotificationsRead);
   const markNotifRead = useDataStore((s) => s.markNotificationRead);
   const notificationsOpen = useUIStore((s) => s.notificationsOpen);
@@ -132,6 +135,7 @@ export function TopHeader(): JSX.Element {
 
       {/* Action buttons */}
       <div className="flex items-center gap-1">
+        {getAppMode() === 'client' && <SimulationMenu />}
         {/*
           Knowledge base shortcut. It glows to draw the eye to the one page that
           makes the assistant's answers better; on the page itself it settles
