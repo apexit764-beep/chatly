@@ -77,7 +77,7 @@ import {
 import { useUIStore } from '@/store/useUIStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { cn } from '@/utils/cn';
-import { AiQuestionsSection } from '@components/aiQuestions/AiQuestionsSection';
+import { AiQuestionsButton } from '@components/aiQuestions/AiQuestionsSection';
 import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
 import { timeAgo } from '@/utils/format';
 
@@ -963,7 +963,7 @@ export default function AISettings(): JSX.Element {
         </section>
       )}
       {tab === 'behavior' && subTab === 'knowledge' && scopedAccount && questionsAccess.channelIds.includes(scopedAccount.id) && (
-        <AiQuestionsSection channelId={scopedAccount.id} highlightId={questionParam} />
+        <AiQuestionsButton channelId={scopedAccount.id} highlightId={questionParam} />
       )}
       <fieldset
         disabled={inherited}

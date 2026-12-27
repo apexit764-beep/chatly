@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2 } from 'lucide-react';
-import { Button, Card, ChannelIcon, useConfirm } from '@components/ui';
+import { Button, ChannelIcon, Modal, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useInboxStore } from '@/store/useInboxStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -33,7 +33,43 @@ function times(n: number): string {
  * answer, waiting for a staff member's answer, which the assistant then sends
  * and keeps for next time.
  */
-export function AiQuestionsSection({ channelId, highlightId }: { channelId: string; highlightId?: string | null }): JSX.Element {
+/**
+ * «أسئلة تحتاج إجابة» as a button (with the pending count) that opens the list in a
+ * pop-up. The question notification opens it straight away with its card highlighted.
+ */
+export function AiQuestionsButton({ channelId, highlightId }: { channelId: string; highlightId?: string | null }): JSX.Element {
+  const questions = useAiQuestionsStore((s) => s.questions);
+  const channelName = useDataStore((s) => s.channels.find((c) => c.id === channelId)?.name ?? '');
+  const pending = questions.filter((q) => q.channelId === channelId && q.status === 'pending').length;
+  const linked = !!highlightId && questions.some((q) => q.id === highlightId && q.channelId === channelId);
+  const [open, setOpen] = useState(linked);
+  useEffect(() => { if (linked) setOpen(true); }, [linked, highlightId]);
+
+  return (
+    <div className="flex justify-end">
+      <button
+        onClick={() => setOpen(true)}
+        className="h-10 px-4 rounded-full border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/50 text-small font-semibold inline-flex items-center gap-2 transition-colors"
+      >
+        <MessageCircleQuestion className="h-4 w-4 text-primary" />
+        أسئلة تحتاج إجابة
+        {pending > 0 && (
+          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-danger text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${pending} بانتظار الإجابة`}>
+            {pending}
+          </span>
+        )}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={`أسئلة تحتاج إجابة — ${channelName}`} size="xl">
+        <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed mb-4">
+          أسئلة لم يعرف المساعد إجابتها في هذا الحساب. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
+        </p>
+        <AiQuestionsList channelId={channelId} highlightId={linked ? highlightId : null} />
+      </Modal>
+    </div>
+  );
+}
+
+function AiQuestionsList({ channelId, highlightId }: { channelId: string; highlightId?: string | null }): JSX.Element {
   const questions = useAiQuestionsStore((s) => s.questions);
   const waitMinutes = useAiQuestionsStore((s) => s.waitMinutes[channelId]);
   const waitFor = useAiQuestionsStore((s) => s.waitFor);
@@ -64,27 +100,8 @@ export function AiQuestionsSection({ channelId, highlightId }: { channelId: stri
   };
 
   return (
-    <Card className="p-5" id="ai-questions">
-      <div className="flex items-start gap-3 mb-4">
-        <span className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
-          <MessageCircleQuestion className="h-5 w-5" />
-        </span>
-        <div className="flex-1 min-w-0">
-          <h3 className="text-body font-bold flex items-center gap-2">
-            أسئلة تحتاج إجابة
-            {pending > 0 && (
-              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-danger text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${pending} بانتظار الإجابة`}>
-                {pending}
-              </span>
-            )}
-          </h3>
-          <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed mt-0.5">
-            أسئلة لم يعرف المساعد إجابتها في هذا الحساب. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
-          </p>
-        </div>
-      </div>
-
-      <div className="ps-12 space-y-4">
+    <>
+      <div className="space-y-4">
         {/* Wait before hand-over */}
         <div className="rounded-xl border border-border-light dark:border-border-dark p-3 flex items-end gap-2 flex-wrap">
           <label className="flex-1 min-w-[200px]">
@@ -146,7 +163,7 @@ export function AiQuestionsSection({ channelId, highlightId }: { channelId: stri
           </div>
         )}
       </div>
-    </Card>
+    </>
   );
 }
 
