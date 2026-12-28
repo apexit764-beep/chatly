@@ -14,6 +14,7 @@ import { IvrSimulator } from '@/components/numbers/IvrSimulator';
 import { SaveBar } from '@/components/numbers/SaveBar';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { cn } from '@/utils/cn';
+import { ltr } from '@/utils/phoneText';
 import {
   AFTER_HOURS_TARGETS,
   DAY_LABEL,
@@ -167,7 +168,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
         <div className="space-y-4 min-w-0">
-          <Section title="الاسم" hint={owner ? `قائمة الرقم ${owner.e164}. فعّلها أو أوقفها من تبويب «الرد الآلي» في صفحة الرقم.` : undefined}>
+          <Section title="الاسم" hint={owner ? `قائمة الرقم ${ltr(owner.e164)}. فعّلها أو أوقفها من تبويب «الرد الآلي» في صفحة الرقم.` : undefined}>
             <Input label="اسم القائمة" maxLength={60} placeholder="مثال: القائمة الرئيسية" value={f.name} onChange={(e) => set({ name: e.target.value })} />
           </Section>
 
@@ -203,7 +204,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
             )}
           </Section>
 
-          <Section title="لو المتصل لم يضغط أو ضغط رقمًا غير موجود">
+          <Section title="إذا لم يضغط المتصل أو ضغط رقمًا غير موجود">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select label="مدة الانتظار" value={f.waitSec} onChange={(e) => set({ waitSec: Number(e.target.value) })}>
                 {IVR_WAIT.map((w) => <option key={w} value={w}>{w} ثوانٍ</option>)}

@@ -2,6 +2,7 @@ import { VOICE_SCENARIOS, type Urgency } from '@/utils/voiceScenarios';
 import { create } from 'zustand';
 import { useDataStore } from '@/store/useDataStore';
 import { moneyExact } from '@/utils/aiBalance';
+import { ltr } from '@/utils/phoneText';
 import type { PermissionKey } from '@/types';
 import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { CountryCode } from 'libphonenumber-js';
@@ -549,8 +550,6 @@ function load(): ReturnType<typeof seed> {
   return seed();
 }
 
-/** A phone number inside an Arabic sentence, kept left to right. */
-const ltr = (e164: string): string => `\u2066${e164}\u2069`;
 function notify(permission: PermissionKey, title: string, body: string, link: string): void {
   useDataStore.getState().pushNotification({ title, body, type: 'system', link, audience: { permission } });
 }
@@ -666,8 +665,8 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     buy: (country, type, e164, { paid, route, record, balanceUsd }) => {
       const c = countryOf(country);
       const offer = c?.offers.find((o) => o.type === type);
-      if (!c || !offer) return { error: 'النوع ده غير متاح في الدولة دي' };
-      if (get().numbers.some((n) => n.e164 === e164)) return { error: 'الرقم ده عندك بالفعل' };
+      if (!c || !offer) return { error: 'هذا النوع غير متاح في هذه الدولة' };
+      if (get().numbers.some((n) => n.e164 === e164)) return { error: 'هذا الرقم لديك بالفعل' };
       const docsState = get().docs[country]?.status;
       const docsOk = c.docs.length === 0 || docsState === 'approved';
       const n: OwnedNumber = {
@@ -751,7 +750,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     sendSms: (numberId, to, text) => {
       const n = get().numbers.find((x) => x.id === numberId);
       if (!n || n.status !== 'active') return 'الرقم غير مفعّل';
-      if (!n.caps.includes('sms')) return 'الرقم ده لا يدعم SMS';
+      if (!n.caps.includes('sms')) return 'هذا الرقم لا يدعم الرسائل';
       const parts = smsParts(text);
       const cost = r4(parts * rateTo(to).smsUsd);
       if (n.balance < cost) return 'رصيد الرقم غير كافٍ';

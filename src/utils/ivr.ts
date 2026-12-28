@@ -3,6 +3,7 @@
  * The client writes the text; Qhub turns it into speech with one of the admin-approved voices.
  * Demo: everything lives in the browser and the simulator speaks with the browser's voice.
  */
+import { ltr } from '@/utils/phoneText';
 import type { VoiceDialect } from '@/store/useNumbersStore';
 
 export type IvrTargetKind = 'department' | 'agent' | 'ai_voice' | 'ai_agent' | 'external' | 'submenu' | 'voicemail' | 'message' | 'repeat';
@@ -106,7 +107,7 @@ function targetError(t: IvrTarget, subIds: string[]): string | null {
     case 'submenu':
       return t.id && subIds.includes(t.id) ? null : 'اختر القائمة الفرعية';
     case 'external':
-      return t.phone && E164.test(t.phone.replace(/\s/g, '')) ? null : 'الرقم الخارجي لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx';
+      return t.phone && E164.test(t.phone.replace(/\s/g, '')) ? null : `يجب أن يكون الرقم الخارجي بالصيغة الدولية، مثل ${ltr('+9689xxxxxxx')}`;
     case 'message':
       return t.text?.trim() ? null : 'اكتب نص الرسالة';
     default:
@@ -117,7 +118,7 @@ function targetError(t: IvrTarget, subIds: string[]): string | null {
 function optionsError(opts: IvrOption[], where: string, subIds: string[]): string | null {
   if (opts.length === 0) return `${where}: أضف خيارًا واحدًا على الأقل`;
   const digits = opts.map((o) => o.digit);
-  if (new Set(digits).size !== digits.length) return `${where}: كل خيار لازم يكون له رقم مختلف`;
+  if (new Set(digits).size !== digits.length) return `${where}: يجب أن يكون لكل خيار رقم مختلف`;
   for (const o of opts) {
     if (!o.prompt.trim()) return `${where}: اكتب ما يُقال للخيار ${o.digit}`;
     const e = targetError(o.target, subIds);

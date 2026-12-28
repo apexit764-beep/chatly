@@ -168,7 +168,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     icon: 'PhoneCall',
     permissions: [
       { key: 'numbers.view', label: 'عرض الأرقام', description: 'الأرقام وحالتها وسجل المكالمات والرسائل والرصيد' },
-      { key: 'numbers.manage', label: 'إدارة الأرقام', description: 'شراء وإلغاء الأرقام، المستندات، الإعدادات، وشحن الرصيد — مالي' },
+      { key: 'numbers.manage', label: 'إدارة الأرقام', description: 'شراء وحذف الأرقام، المستندات، الإعدادات، وشحن الرصيد — مالي' },
       { key: 'numbers.use', label: 'الاتصال والإرسال', description: 'إجراء المكالمات وإرسال SMS من أرقام الشركة' },
     ],
   },

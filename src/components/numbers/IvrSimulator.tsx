@@ -6,6 +6,7 @@ import { speak as say2, stopSpeaking } from '@/components/numbers/speech';
 import { spokenMenu, type IvrMenu, type IvrOption, type IvrTarget } from '@/utils/ivr';
 import { useTargetName } from '@/components/numbers/ivrShared';
 import { cn } from '@/utils/cn';
+import { ltr } from '@/utils/phoneText';
 
 type Line = { who: 'menu' | 'caller' | 'system'; text: string };
 type Phase = 'idle' | 'menu' | 'recording' | 'ended';
@@ -80,7 +81,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
         end('ترد بصوت القائمة، وتُحسب دقيقة المساعد الصوتي');
         return;
       case 'external':
-        end(`تتحوّل المكالمة إلى ${t.phone} — تُحسب دقائق التحويل كمكالمة صادرة`);
+        end(`تتحوّل المكالمة إلى ${ltr(t.phone ?? '')} — تُحسب دقائق التحويل كمكالمة صادرة`);
         return;
       default:
         end(`ترن المكالمة عند ${name(t)}`);
@@ -184,7 +185,8 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
           </p>
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-2 px-6 pt-3">
+      {/* A phone keypad reads 1 2 3 from the left in Arabic too. */}
+      <div className="grid grid-cols-3 gap-2 px-6 pt-3" dir="ltr">
         {KEYS.map((k) => (
           <button
             key={k}

@@ -81,10 +81,11 @@ import type { NumbersOrder } from '@/pages/NumbersCheckout';
 import { useUIStore } from '@/store/useUIStore';
 import { usePaymentMethodsStore, cardLabel } from '@/store/usePaymentMethodsStore';
 import { usePermission } from '@/hooks/usePermission';
-import { clientCurrency, exactLocal, moneyExact, priceLocal } from '@/utils/aiBalance';
+import { clientCurrency, exactLocal, moneyExact } from '@/utils/aiBalance';
 import { formatDate, formatTime } from '@/utils/format';
 import { formatMoney } from '@/utils/money';
 import { cn } from '@/utils/cn';
+import { isolatePhones, ltr } from '@/utils/phoneText';
 import { demoRecordingWav } from '@/utils/demoRecording';
 import { URGENCY_LABEL, VOICE_SCENARIOS } from '@/utils/voiceScenarios';
 import { useInboxStore } from '@/store/useInboxStore';
@@ -247,7 +248,7 @@ function useRouteLabel(): (n: OwnedNumber) => string {
   const departments = useDataStore((s) => s.departments);
   const menus = useIvrStore((s) => s.menus);
   return (n) => {
-    if (n.forwardTo) return `تحويل إلى ${n.forwardTo}`;
+    if (n.forwardTo) return `تحويل إلى ${ltr(n.forwardTo)}`;
     const agent = agents.find((a) => a.id === n.route.id);
     const dept = departments.find((d) => d.id === n.route.departmentId);
     const person = agent ? `${agent.name}${dept ? ` · ${dept.name}` : ''}` : dept ? `قسم ${dept.name}` : 'لم يُحدَّد موظف';
@@ -752,7 +753,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
         if (res.error || !res.id) showToast(res.error ?? 'تعذّر الشراء', 'error');
         else onBought(res.id, false);
       },
-      `تم شراء ${pick.e164} وتفعيله`,
+      `تم شراء ${ltr(pick.e164)} وتفعيله`,
     );
   };
   return (
@@ -883,8 +884,8 @@ function RecordToggle({ checked, onChange, wide }: { checked: boolean; onChange:
       {checked && (
         <ul className={cn('border-t border-border-light dark:border-border-dark px-3 py-2.5 grid grid-cols-1 gap-x-8 gap-y-1.5 text-[12px] text-muted-light dark:text-muted-dark list-disc ps-7', wide && 'lg:grid-cols-2')}>
           <li>تكلفة التسجيل <b className="text-text-light dark:text-text-dark">{rateMoney(RECORDING.perMinUsd)} / دقيقة</b> من مدة كل مكالمة مسجّلة.</li>
-          <li>تُخصم من رصيد الاتصالات بعد كل مكالمة مع تكلفة المكالمة: المجموع = تكلفة المكالمة + تكلفة التسجيل.</li>
-          <li>المكالمات الفائتة لا تُسجَّل ولا تُحتسب.</li>
+          <li>تُخصم من رصيد الرقم بعد كل مكالمة مع تكلفة المكالمة: المجموع = تكلفة المكالمة + تكلفة التسجيل.</li>
+          <li>المكالمة التي لم يرد عليها أحد لا تُسجَّل ولا تُحتسب. إذا ردّت القائمة الصوتية أو المساعد أولًا، تُحتسب دقائقهما.</li>
           <li>يُحفظ التسجيل {RECORDING.retentionDays} يومًا، ثم يُحذف تلقائيًا.</li>
           <li>يسمع الطرف الآخر في بداية المكالمة: «هذه المكالمة مسجّلة لأغراض الجودة».</li>
         </ul>
@@ -928,7 +929,7 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
   };
 
   const save = (): void => {
-    if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast('رقم التحويل لازم يكون بالصيغة الدولية، مثل +9689xxxxxxx', 'error');
+    if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast(`يجب أن يكون رقم التحويل بالصيغة الدولية، مثل ${ltr('+9689xxxxxxx')}`, 'error');
     if (!answer.agentId) return showToast('اختر موظفًا من القسم', 'error');
     const name = label.trim() || n.label;
     const to = forward.replace(/\s/g, '');
@@ -940,16 +941,16 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
   };
   const doRelease = async (): Promise<void> => {
     const ok = await confirm({
-      title: 'إلغاء الرقم؟',
-      message: `سيتوقف ${n.e164} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من رسوم الشهر ولا رصيد الرقم.`,
+      title: 'حذف الرقم؟',
+      message: `سيتوقف ${ltr(n.e164)} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من رسوم الشهر ولا رصيد الرقم.`,
       variant: 'danger',
-      confirmText: 'نعم، إلغاء الرقم',
+      confirmText: 'نعم، احذف الرقم',
       cancelText: 'تراجع',
     });
     if (!ok) return;
     onReleased();
     release(n.id);
-    showToast('تم إلغاء الرقم', 'success');
+    showToast('تم حذف الرقم', 'success');
     navigate('/numbers');
   };
 
@@ -960,7 +961,7 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
         <AnswerSettings value={answer} onChange={setAnswer} />
       </div>
       <div className="space-y-4">
-        <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="لو حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة من رصيد الرقم." />
+        <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="إذا حددت رقمًا، تُحوَّل المكالمات الواردة إليه بدل الفريق، وتُحسب دقائق التحويل كمكالمة صادرة من رصيد الرقم." />
         <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3 cursor-pointer">
           <span>
             <span className="block text-body font-semibold">تجديد تلقائي</span>
@@ -972,8 +973,8 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
       {voice && <div className="lg:col-span-2"><RecordToggle wide checked={record} onChange={setRecord} /></div>}
       <div className="lg:col-span-2 sticky bottom-3 z-20"><SaveBar dirty={dirty} onSave={save} onReset={reset} /></div>
       <div className="lg:col-span-2 flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-[12px] text-muted-light dark:text-muted-dark">إلغاء الرقم يوقفه نهائيًا ويعيده للمزوّد.</p>
-        <Button variant="ghost" className="text-danger" onClick={() => void doRelease()}>إلغاء الرقم</Button>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark">حذف الرقم يوقفه نهائيًا ويعيده للمزوّد.</p>
+        <Button variant="ghost" className="text-danger" onClick={() => void doRelease()}>حذف الرقم</Button>
       </div>
     </div>
   );
@@ -1062,7 +1063,7 @@ function Dialer({
           <div className="rounded-xl bg-primary/5 border border-primary/20 p-3 text-small flex items-center justify-between gap-3 flex-wrap">
             <span className="inline-flex items-center gap-2">
               <Flag code={dest?.code} />
-              {dest ? dest.nameAr : 'دولة أخرى'} · {international ? 'مكالمة دولية' : 'داخل الدولة'}
+              {dest ? dest.nameAr : 'دولة أخرى'} · {!international ? 'داخل الدولة' : mode === 'call' ? 'مكالمة دولية' : 'رسالة دولية'}
             </span>
             <span className="font-bold text-primary">
               {mode === 'call' ? `تكلفة الدقيقة ${rateMoney(rate.callUsd)}${fromNum?.record ? ` + تسجيل ${rateMoney(RECORDING.perMinUsd)}` : ''}` : `تكلفة الرسالة ${rateMoney(rate.smsUsd)}`}
@@ -1157,7 +1158,7 @@ function PhoneModal({ numberId, initialTo, onClose }: { numberId: string; initia
     if (!fromNum) return;
     if (phase === 'ringing') {
       logUnconnected(fromNum.id, toClean, 'cancelled');
-      showToast('أُلغيت المكالمة قبل الرد — بلا تكلفة', 'info');
+      showToast('أُلغيت المكالمة قبل الرد — بدون تكلفة', 'info');
     } else if (phase === 'live') {
       const err = logCall(fromNum.id, toClean, Math.max(1, secs));
       showToast(err ?? `انتهت المكالمة — ${dur(secs)}`, err ? 'error' : 'success');
@@ -1330,16 +1331,17 @@ function TopUpModal({ numberId, open, onClose }: { numberId: string; open: boole
       setCustom('');
     }
   }, [open]);
-  const min = priceLocal(NUMBERS_TOPUP.minUsd, c);
-  const max = priceLocal(NUMBERS_TOPUP.maxUsd, c);
+  // The exact amount that is charged and added (1.925, not 1.93).
+  const min = Math.round(exactLocal(NUMBERS_TOPUP.minUsd, c) * 1000) / 1000;
+  const max = Math.round(exactLocal(NUMBERS_TOPUP.maxUsd, c) * 1000) / 1000;
   const n = Number(custom);
   const customErr = pick === 'custom' && custom !== '' && (!Number.isFinite(n) || n < min || n > max);
   const usd = pick === 'custom' ? (Number.isFinite(n) && n >= min && n <= max ? n / c.rate : null) : pick;
 
   const payFlow = usePay();
   const pay = (): void => {
-    if (usd === null) return showToast(`المبلغ لازم يكون بين ${formatMoney(min, c.code)} و ${formatMoney(max, c.code)}`, 'error');
-    const amount = Math.round(usd * 100) / 100;
+    if (usd === null) return showToast(`يجب أن يكون المبلغ بين ${formatMoney(min, c.code)} و ${formatMoney(max, c.code)}`, 'error');
+    const amount = Math.round(usd * 10000) / 10000;
     onClose();
     payFlow({ kind: 'topup', usd: amount, numberId, e164: num?.e164 ?? '' }, () => topUp(numberId, amount, `شحن رصيد — ${card ? cardLabel(card) : 'بطاقة'}`), 'تم شحن رصيد الرقم');
   };
@@ -1348,7 +1350,7 @@ function TopUpModal({ numberId, open, onClose }: { numberId: string; open: boole
     <Modal
       open={open}
       onClose={onClose}
-      title={`شحن رصيد الرقم ${num?.e164 ?? ''}`}
+      title={`شحن رصيد الرقم ${ltr(num?.e164 ?? '')}`}
       size="lg"
       footer={
         <>
@@ -1367,7 +1369,7 @@ function TopUpModal({ numberId, open, onClose }: { numberId: string; open: boole
               onClick={() => setPick(p)}
               className={cn('rounded-card border-2 px-3 py-4 text-center transition-all hover:-translate-y-0.5', pick === p ? 'border-primary bg-primary/5' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
             >
-              <span className="block text-h3 font-extrabold tabular-nums">{formatMoney(priceLocal(p, c), c.code)}</span>
+              <span className="block text-h3 font-extrabold tabular-nums">{moneyExact(p)}</span>
             </button>
           ))}
         </div>
@@ -1382,11 +1384,11 @@ function TopUpModal({ numberId, open, onClose }: { numberId: string; open: boole
           {pick === 'custom' && (
             <div className="px-4 pb-4">
               <Input autoFocus dir="ltr" inputMode="decimal" aria-label="المبلغ" value={custom} placeholder={`${min} – ${max}`} onChange={(e) => setCustom(e.target.value.replace(/[^\d.]/g, ''))} />
-              {customErr && <p className="text-[12px] text-danger mt-1">المبلغ لازم يكون بين {formatMoney(min, c.code)} و {formatMoney(max, c.code)}</p>}
+              {customErr && <p className="text-[12px] text-danger mt-1">يجب أن يكون المبلغ بين {formatMoney(min, c.code)} و {formatMoney(max, c.code)}</p>}
             </div>
           )}
         </div>
-        <p className="text-[12px] text-muted-light dark:text-muted-dark">الرصيد لهذا الرقم فقط: مكالماته ورسائله وتسجيلاته ودقائق المساعد الصوتي عليه. يُدفع من بطاقتك المحفوظة، أو عبر Paymob لو لا توجد بطاقة.</p>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark">الرصيد لهذا الرقم فقط: مكالماته ورسائله وتسجيلاته ودقائق المساعد الصوتي عليه. يُدفع من بطاقتك المحفوظة، أو عبر Paymob إن لم توجد بطاقة.</p>
       </div>
     </Modal>
   );
@@ -1646,7 +1648,7 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
                     {isSms && <p dir="auto" className="mt-1 leading-relaxed line-clamp-2 break-words">{l.text ?? 'نص هذه الرسالة غير محفوظ.'}</p>}
                     {l.ivr && <p className="flex items-center gap-1 text-[12px] text-muted-light dark:text-muted-dark mt-0.5"><ListTree className="h-3 w-3 flex-shrink-0" /> {l.ivr.path}</p>}
                     <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">
-                      {[when(l.at), l.durationSec ? `المدة ${dur(l.durationSec)}` : '', l.costUsd ? rateMoney(l.costUsd) : ''].filter(Boolean).join(' · ')}
+                      {[when(l.at), l.durationSec ? `المدة ${dur(l.durationSec)}` : '', l.costUsd ? `${rateMoney(l.costUsd)}${l.status === 'missed' && l.ivr ? ' (دقائق القائمة الصوتية)' : ''}` : ''].filter(Boolean).join(' · ')}
                       {(l.recording || l.ai) && ` (شامل ${[l.ai && `المساعد ${rateMoney(l.ai.costUsd)}`, l.recording && `التسجيل ${rateMoney(l.recording.costUsd)}`].filter(Boolean).join(' + ')})`}
                     </p>
                     {l.ai && <button type="button" onClick={() => setDetails(l.id)} className={link}>الملخص والتفاصيل</button>}
@@ -1721,8 +1723,8 @@ function TxList({ numberId }: { numberId: string }): JSX.Element {
           {tx.map((t) => (
             <tr key={t.id}>
               <td className="px-3 py-2.5 whitespace-nowrap font-medium">{TX_LABEL[t.kind]}</td>
-              <td className="px-3 py-2.5" dir="auto">
-                {t.note}
+              <td className="px-3 py-2.5">
+                {isolatePhones(t.note)}
                 {t.split && (
                   <span className="block text-[11px] text-muted-light dark:text-muted-dark">
                     {splitText(t.split)}
@@ -1838,7 +1840,7 @@ function AnswerSettings({ value, onChange }: { value: AnswerState; onChange: (v:
     <div className="space-y-3">
       <div>
         <p className="text-small font-semibold">من يرد على المكالمات والرسائل</p>
-        <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">ترن المكالمات عند الموظف المختار وتصله رسائل الرقم. ولو فعّلت الرد الآلي أو المساعد الصوتي، يستلم الموظف ما يحوّلانه إليه.</p>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">ترن المكالمات عند الموظف المختار وتصله رسائل الرقم. وإذا فعّلت الرد الآلي أو المساعد الصوتي، يستلم الموظف ما يحوّلانه إليه.</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Select label="القسم" value={value.departmentId} onChange={(e) => pickDept(e.target.value)}>
@@ -2306,7 +2308,7 @@ function NumberAiTab({ n, canManage, canUse, onDirty }: { n: OwnedNumber; canMan
                 <Input label="اسم المتصل (اختياري)" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
               <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">
-                {callerOk ? `رقم تجريبي يُسجَّل كرقم المتصل، ولن نتصل به. تُخصم دقائق المساعد فقط من رصيد ${n.e164}.` : 'أدخل رقم هاتف صحيح'}
+                {callerOk ? `رقم تجريبي يُسجَّل كرقم المتصل، ولن نتصل به. تُخصم دقائق المساعد فقط من رصيد ${ltr(n.e164)}.` : 'أدخل رقم هاتف صحيح'}
               </p>
               {callerOk && <AiCallPanel key={testKey} numberId={null} billTo={n.id} settings={form} caller={caller.replace(/\s/g, '')} name={name.trim()} onLogged={() => undefined} />}
               {!callerOk && <Button disabled className="w-full" onClick={() => setTestKey((k) => k + 1)}>بدء المكالمة</Button>}
@@ -2342,7 +2344,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
     <Modal
       open={!!reason}
       onClose={() => close(null)}
-      title={`رصيد الرقم ${num?.e164 ?? ''} نفد`}
+      title={`نفد رصيد الرقم ${ltr(num?.e164 ?? '')}`}
       size="md"
       footer={
         canTopUp ? (
@@ -2619,7 +2621,7 @@ export function NumberDetailPage(): JSX.Element {
         ? <AiCallModal numberId={n.id} onClose={() => setIncoming(false)} />
         : menu && !n.forwardTo
           ? (
-            <Modal open onClose={() => setIncoming(false)} title={`مكالمة واردة على ${n.e164}`} size="sm">
+            <Modal open onClose={() => setIncoming(false)} title={`مكالمة واردة على ${ltr(n.e164)}`} size="sm">
               <IvrSimulator menu={menu} />
               <p className="text-[12px] text-muted-light dark:text-muted-dark text-center mt-3">أنت المتصل: اضغط «اتصال» واختر من القائمة.</p>
             </Modal>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Globe2, Loader2, Lock, Plus, ShieldCheck, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, CreditCard, Globe2, Loader2, Lock, Plus, ShieldCheck, Wallet } from 'lucide-react';
 import { Card, Input } from '@components/ui';
 import { cardLabel, usePaymentMethodsStore } from '@/store/usePaymentMethodsStore';
 import { TYPE_LABEL, cardChargeOk, countryOf, useNumbersStore, type NumberType, type OwnedNumber } from '@/store/useNumbersStore';
@@ -30,7 +30,9 @@ export default function NumbersCheckout(): JSX.Element {
   const usable = cards.filter((c) => cardChargeOk(c.expiry));
   const [step, setStep] = useState<Step>('checkout');
   const [boughtId, setBoughtId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string>(usable[0]?.id ?? 'new');
+  // The card that was just declined isn't offered as the answer again; it can still be picked by hand.
+  const declinedCard = state?.declined ? cards.find((c) => c.isDefault) ?? cards[0] : undefined;
+  const [selectedId, setSelectedId] = useState<string>(usable.find((c) => c.id !== declinedCard?.id)?.id ?? 'new');
   const [card, setCard] = useState({ number: '', name: '', exp: '', cvv: '' });
   const timer = useRef<number>();
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -109,11 +111,11 @@ export default function NumbersCheckout(): JSX.Element {
     <div className="page-fade p-4 lg:p-6">
       <div className="max-w-4xl mx-auto">
         <button onClick={() => navigate(back)} className="text-small text-muted-light dark:text-muted-dark hover:text-current flex items-center gap-1 mb-5">
-          <ArrowLeft className="h-4 w-4" /> العودة
+          <ArrowRight className="h-4 w-4" /> العودة
         </button>
         <h2 className="text-h1 font-bold text-center mb-2">إتمام الدفع</h2>
         {state?.declined && (
-          <p className="text-small text-center text-danger mb-4">تعذّر الخصم من بطاقتك المحفوظة — اختر بطاقة أخرى أو أضف بطاقة جديدة.</p>
+          <p className="text-small text-center text-danger mb-4">تعذّر الخصم من {declinedCard ? <bdi dir="ltr">{cardLabel(declinedCard)}</bdi> : 'بطاقتك المحفوظة'}. اختر بطاقة أخرى أو أضف بطاقة جديدة.</p>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mt-4">
           <div className="relative overflow-hidden rounded-card bg-gradient-to-l from-primary to-primary-dark p-5 text-white shadow-lg lg:p-6">
@@ -184,7 +186,7 @@ export default function NumbersCheckout(): JSX.Element {
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="text-small font-semibold tabular-nums" dir="ltr">{cardLabel(x)}</p>
-                      <p className={cn('text-[10px]', ok ? 'text-muted-light dark:text-muted-dark' : 'text-danger')}>{ok ? `صلاحية ${x.expiry}` : 'منتهية الصلاحية'}</p>
+                      <p className={cn('text-[11px]', ok && x.id !== declinedCard?.id ? 'text-muted-light dark:text-muted-dark' : 'text-danger')}>{!ok ? 'منتهية الصلاحية' : x.id === declinedCard?.id ? 'رُفض آخر خصم منها' : `صلاحية ${x.expiry}`}</p>
                     </div>
                   </button>
                 );
