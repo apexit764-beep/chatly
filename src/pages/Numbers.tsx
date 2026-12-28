@@ -2245,20 +2245,22 @@ export function NumberDetailPage(): JSX.Element {
           </button>
         )}
       </div>
-      <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-3">المتبقي</p>
-      <p className={cn('text-[1.75rem] leading-tight font-extrabold tabular-nums', low && 'text-danger')}>{moneyExact(n.balance)}</p>
-      <div className="mt-2.5 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
-        <div className={cn('h-full rounded-full', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
-      </div>
       <dl className="mt-4 space-y-2 text-small">
-        {[['إجمالي الشحن', charged], ['المستهلك', spent]].map(([k, usd]) => (
+        {([['إجمالي الشحن', charged], ['المستهلك', spent]] as const).map(([k, usd]) => (
           <div key={k} className="flex justify-between gap-2">
             <dt className="text-muted-light dark:text-muted-dark">{k}</dt>
-            <dd className="tabular-nums font-semibold">{moneyExact(Number(usd))}</dd>
+            <dd className="tabular-nums font-semibold">{moneyExact(usd)}</dd>
           </div>
         ))}
+        <div className="flex items-center justify-between gap-2 pt-3 !mt-3 border-t border-border-light dark:border-border-dark">
+          <dt className="text-body font-bold">المتبقي</dt>
+          <dd className={cn('text-[1.5rem] leading-tight font-extrabold tabular-nums', low ? 'text-danger' : 'text-success')}>{moneyExact(n.balance)}</dd>
+        </div>
       </dl>
-      <p className={cn('text-[11.5px] mt-3 pt-3 border-t border-border-light dark:border-border-dark', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
+      <div className="mt-3 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
+        <div className={cn('h-full rounded-full', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
+      </div>
+      <p className={cn('text-[11.5px] mt-3', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
         {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `عند نفاد الرصيد نشحن ${moneyExact(n.autoRecharge.amountUsd)} تلقائيًا من بطاقتك` : 'الشحن التلقائي غير مفعّل'}
       </p>
     </Card>
