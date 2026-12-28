@@ -635,19 +635,13 @@ function BuyNumbersPanel(): JSX.Element {
   );
 }
 
-/** Confirm a number from the table: who answers it, recording, then pay (or reserve while documents are reviewed). */
+/** Confirm a number from the table, then pay (or reserve while documents are reviewed). Who answers it and recording are set later in the number's settings. */
 function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onClose: () => void; onBought: (id: string, needsDocs: boolean) => void }): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const docs = useNumbersStore((s) => s.docs);
   const showToast = useUIStore((s) => s.showToast);
   const pay = usePay();
-  const [answer, setAnswer] = useState<AnswerState>(() => defaultAnswer());
-  const [record, setRecord] = useState(false);
-  useEffect(() => {
-    if (!pick) return;
-    setAnswer(defaultAnswer());
-    setRecord(false);
-  }, [pick?.e164]); // eslint-disable-line react-hooks/exhaustive-deps
+  const record = false;
   const c = pick?.country;
   const offer = pick?.offer;
   const docState = c ? docs[c.code]?.status ?? 'none' : 'none';
@@ -655,7 +649,8 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
   const voice = !!offer?.caps.includes('voice');
   const doBuy = (): void => {
     if (!pick || !c || !offer) return;
-    const route = routeFor(answer, voice);
+    // Answered by the default department's agent until changed in the number's settings.
+    const route = routeFor(defaultAnswer(), voice);
     onClose();
     // Documents first: the number is reserved free and paid for once they're approved.
     if (needsDocs) {
@@ -708,8 +703,6 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
             </div>
           )}
           {!needsDocs && <p className="text-muted-light dark:text-muted-dark">يُدفع الشهر الأول الآن من بطاقتك المحفوظة، أو عبر Paymob لو لا توجد بطاقة. ويبدأ رصيد الرقم من صفر، فاشحنه من صفحة الرقم.</p>}
-          <AnswerSettings value={answer} onChange={setAnswer} voice={voice} />
-          {voice && <RecordToggle checked={record} onChange={setRecord} />}
         </div>
       )}
     </Modal>
