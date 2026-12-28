@@ -2239,7 +2239,7 @@ export function NumberDetailPage(): JSX.Element {
   };
 
   const balanceCard = (
-    <Card key="balance" className="p-5">
+    <Card className="p-5">
       <div className="flex items-center justify-between gap-2">
         <p className="font-bold inline-flex items-center gap-2"><Wallet className={cn('h-4 w-4', low ? 'text-danger' : 'text-success')} /> رصيد الرقم</p>
         {canManage && (
@@ -2269,7 +2269,7 @@ export function NumberDetailPage(): JSX.Element {
 
   // Everything about the monthly fee is in this one card: the amount, its state, and the way to pay when it is due.
   const feeCard = (
-    <Card key="fee" className={cn('p-5', suspended && '!border-danger/40')}>
+    <Card className={cn('p-5', suspended && '!border-danger/40')}>
       <div className="flex items-center justify-between gap-2">
         <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', suspended ? 'text-danger' : 'text-primary')} /> الرسوم الشهرية</p>
         {suspended && <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-danger/10 text-danger">فشل الدفع</span>}
@@ -2294,7 +2294,7 @@ export function NumberDetailPage(): JSX.Element {
         <ArrowRight className="h-4 w-4" /> الأرقام والاتصالات
       </Link>
 
-      {/* The number and its tabs on one side; its money (balance, monthly fee) on the other. A fee that is due comes first. */}
+      {/* The number and its tabs on one side; its money (balance, monthly fee) on the other. */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[auto_1fr] gap-5 items-start">
         <div className="min-w-0">
           <Card className="p-5 space-y-4">
@@ -2343,7 +2343,8 @@ export function NumberDetailPage(): JSX.Element {
         </div>
 
         <aside className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-start xl:col-start-2 xl:row-start-1 xl:row-span-2">
-          {feeDue ? [feeCard, balanceCard] : [balanceCard, feeCard]}
+          {balanceCard}
+          {feeCard}
         </aside>
 
         <div className="min-w-0">
