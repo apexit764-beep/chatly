@@ -36,7 +36,7 @@ export default function NumbersCheckout(): JSX.Element {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   if (!order) return <Navigate to="/numbers" replace />;
   // Back to the number's own page (a new number's once it exists); before buying, back to the table.
-  const back = order.kind === 'buy' ? (boughtId ? `/numbers/${boughtId}` : '/numbers/buy') : `/numbers/${order.numberId}`;
+  const back = order.kind === 'buy' ? (boughtId ? `/numbers/${boughtId}` : '/numbers?tab=buy') : `/numbers/${order.numberId}`;
 
   const usingNew = selectedId === 'new';
   const newInvalid = usingNew && (card.number.replace(/\s/g, '').length < 13 || !card.name.trim() || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvv.length < 3);

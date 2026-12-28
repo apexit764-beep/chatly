@@ -141,37 +141,67 @@ const STATUS_TONE: Record<NumberStatus, string> = {
 };
 
 /** «الأرقام والاتصالات» — the client's numbers; each one opens its own page (settings, balance, calls). */
+type NumbersTab = 'mine' | 'buy';
+
 export default function Numbers(): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const { has } = usePermission();
   const canManage = has('numbers.manage');
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  // «شراء رقم» is a tab, not a page: the URL keeps it (?tab=buy) so refresh and old links land on it.
+  // With no number yet, buying is the only useful thing here, so it opens first.
+  const asked = params.get('tab');
+  const tab: NumbersTab = !canManage ? 'mine' : asked === 'buy' ? 'buy' : asked === 'mine' ? 'mine' : numbers.length === 0 ? 'buy' : 'mine';
+  const setTab = (t: NumbersTab): void => {
+    const next = new URLSearchParams(params);
+    next.set('tab', t);
+    setParams(next, { replace: true });
+  };
 
   return (
-    <div className="p-4 lg:p-6 page-fade space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
-          <p className="text-body text-muted-light dark:text-muted-dark mt-1">أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.</p>
-        </div>
-        {canManage && (
-          <Button className="text-white" onClick={() => navigate('/numbers/buy')}>
-            <Plus className="h-4 w-4" /> شراء رقم
-          </Button>
-        )}
+    <div className="p-4 lg:p-6 page-fade space-y-5">
+      <div>
+        <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
+        <p className="text-body text-muted-light dark:text-muted-dark mt-1">أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.</p>
       </div>
 
-      <NumbersBrief />
+      {canManage && (
+        <div role="tablist" aria-label="الأرقام" className="flex items-center gap-1 border-b border-border-light dark:border-border-dark overflow-x-auto">
+          {([
+            ['mine', 'أرقامي', Phone, numbers.length],
+            ['buy', 'شراء رقم', Plus, null],
+          ] as const).map(([key, label, Icon, count]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={cn(
+                'h-10 px-4 text-small font-medium border-b-2 -mb-px transition-colors flex items-center gap-2 whitespace-nowrap',
+                tab === key ? 'border-primary text-current' : 'border-transparent text-muted-light dark:text-muted-dark hover:text-current',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+              {count !== null && <span className="text-[11px] px-1.5 rounded-full bg-border-light dark:bg-border-dark tabular-nums">{count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <Card>
-        <div className="px-5 pt-5 pb-3 flex items-center gap-2">
-          <h2 className="text-h3 font-bold">أرقامي</h2>
-          <span className="text-[11px] px-1.5 rounded-full bg-border-light dark:bg-border-dark">{numbers.length}</span>
-        </div>
-        <div className="px-5 pb-5">
-          <MyNumbers canManage={canManage} />
-        </div>
-      </Card>
+      {tab === 'buy' ? (
+        <>
+          <NumbersBrief />
+          <BuyNumbersPanel />
+        </>
+      ) : (
+        <Card>
+          <div className="p-5">
+            <MyNumbers canManage={canManage} onBuy={() => setTab('buy')} />
+          </div>
+        </Card>
+      )}
 
       <BalanceAlertModal canTopUp={canManage} onTopUp={(id, auto) => navigate(`/numbers/${id}?topup=${auto ? 'auto' : '1'}`)} />
     </div>
@@ -230,7 +260,7 @@ const StatusBadge = ({ status }: { status: NumberStatus }): JSX.Element => (
 );
 
 /* ── أرقامي ─────────────────────────────────────────────────────────── */
-function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
+function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const routeLabel = useRouteLabel();
   const navigate = useNavigate();
@@ -239,7 +269,7 @@ function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
       <div className="py-12 text-center">
         <Globe2 className="h-8 w-8 mx-auto text-muted-light dark:text-muted-dark" />
         <p className="text-body font-semibold mt-3">لم تشترِ أي رقم بعد</p>
-        {canManage && <Button className="text-white mt-4" onClick={() => navigate('/numbers/buy')}><Plus className="h-4 w-4" /> شراء رقم</Button>}
+        {canManage && <Button className="text-white mt-4" onClick={onBuy}><Plus className="h-4 w-4" /> شراء رقم</Button>}
       </div>
     );
   }
@@ -499,8 +529,12 @@ function availableRows(country: string, type: NumberType | '', contains: string)
 const PAGE = 30;
 
 /** «شراء رقم» — a table of numbers on offer, filtered by country (Arab first), type and digits. */
+/** The old /numbers/buy page is now a tab of /numbers. */
 export function NumbersBuyPage(): JSX.Element {
-  const { has } = usePermission();
+  return <Navigate to="/numbers?tab=buy" replace />;
+}
+
+function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
   const docs = useNumbersStore((s) => s.docs);
   const owned = useNumbersStore((s) => s.numbers);
@@ -512,7 +546,6 @@ export function NumbersBuyPage(): JSX.Element {
   const digits = contains.replace(/\D/g, '');
   const rows = useMemo(() => availableRows(country, type, digits).filter((r) => !owned.some((n) => n.e164 === r.e164)), [country, type, digits, owned]);
   useEffect(() => setLimit(PAGE), [country, type, digits]);
-  if (!has('numbers.manage')) return <Navigate to="/numbers" replace />;
   const cur = country ? countryOf(country) : undefined;
   const docsCell = (c: NumberCountry): JSX.Element => {
     if (c.docs.length === 0) return <span className="text-success font-medium">لا يحتاج</span>;
@@ -523,16 +556,9 @@ export function NumbersBuyPage(): JSX.Element {
   };
 
   return (
-    <div className="p-4 lg:p-6 page-fade space-y-5">
-      <div>
-        <Link to="/numbers" className="text-small text-muted-light dark:text-muted-dark hover:text-current inline-flex items-center gap-1 mb-2">
-          <ArrowRight className="h-4 w-4" /> الأرقام والاتصالات
-        </Link>
-        <h1 className="text-h1 font-bold">شراء رقم</h1>
-        <p className="text-body text-muted-light dark:text-muted-dark mt-1">اختر الرقم المناسب من الجدول. الرسوم الشهرية تُدفع من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
-      </div>
-
+    <div className="space-y-5">
       <Card className="p-4 lg:p-5 space-y-4">
+        <p className="text-small text-muted-light dark:text-muted-dark">اختر الرقم المناسب من الجدول. الرسوم الشهرية تُدفع من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <CountryPicker value={country} onChange={setCountry} allowAll />
           <Select label="نوع الرقم" value={type} onChange={(e) => setType(e.target.value as NumberType | '')}>
