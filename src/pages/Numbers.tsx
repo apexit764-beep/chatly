@@ -36,7 +36,6 @@ import {
   History,
   Delete,
   CalendarClock,
-  TrendingUp,
 } from 'lucide-react';
 import { Button, Card, Input, Modal, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -2226,6 +2225,10 @@ export function NumberDetailPage(): JSX.Element {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const monthTx = allTx.filter((t) => t.numberId === n.id && (t.kind === 'call' || t.kind === 'sms') && Date.parse(t.at) >= monthStart);
   const usage = -monthTx.reduce((a, t) => a + t.usd, 0);
+  const numTx = allTx.filter((t) => t.numberId === n.id);
+  const charged = numTx.filter((t) => t.kind === 'topup').reduce((a, t) => a + t.usd, 0);
+  const spent = -numTx.filter((t) => t.kind === 'call' || t.kind === 'sms').reduce((a, t) => a + t.usd, 0);
+  const leftPct = charged > 0 ? Math.max(0, Math.min(100, Math.round((n.balance / charged) * 100))) : 0;
   const monthLogs = allLogs.filter((l) => l.numberId === n.id && Date.parse(l.at) >= monthStart);
   const calls = monthLogs.filter((l) => l.kind.startsWith('call')).length;
   const texts = monthLogs.filter((l) => l.kind.startsWith('sms')).length;
@@ -2308,54 +2311,70 @@ export function NumberDetailPage(): JSX.Element {
         )}
       </Card>
 
-      {/* One strip: the number's balance and what was spent from it sit together; the monthly fee (card) comes last. */}
-      <Card className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-border-light dark:divide-border-dark">
-        <div className="p-5 flex items-start gap-3.5">
-          <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', low ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success')}>
-            <Wallet className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-small text-muted-light dark:text-muted-dark">رصيد الرقم</p>
-            <div className="flex items-center justify-between gap-2">
-              <p className={cn('text-h2 font-extrabold tabular-nums leading-tight', low && 'text-danger')}>{moneyExact(n.balance)}</p>
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={() => { setAutoPreset(false); setTopUpOpen(true); }}
-                  className="h-8 px-3 rounded-full border border-primary/30 bg-primary/5 text-primary text-small font-bold inline-flex items-center gap-1 hover:bg-primary/10 transition-colors flex-shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5" /> شحن
-                </button>
-              )}
+      {/* The number's balance (top-ups, what was spent, what's left) is one card; the monthly fee is paid by card, so it stands apart. */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="lg:col-span-2 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', low ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success')}>
+                <Wallet className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-bold">رصيد الرقم</p>
+                <p className="text-[11.5px] text-muted-light dark:text-muted-dark">للمكالمات والرسائل من هذا الرقم فقط</p>
+              </div>
             </div>
-            <p className={cn('text-[11.5px] mt-1', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-              {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'للمكالمات والرسائل من هذا الرقم فقط'}
-            </p>
+            {canManage && (
+              <Button size="sm" className="text-white flex-shrink-0" onClick={() => { setAutoPreset(false); setTopUpOpen(true); }}>
+                <Plus className="h-4 w-4" /> شحن
+              </Button>
+            )}
           </div>
-        </div>
-        <div className="p-5 flex items-start gap-3.5">
-          <span className="h-11 w-11 rounded-xl bg-violet-500/15 text-violet-600 flex items-center justify-center flex-shrink-0">
-            <TrendingUp className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-small text-muted-light dark:text-muted-dark">استهلاك هذا الشهر</p>
-            <p className="text-h2 font-extrabold tabular-nums leading-tight">{moneyExact(usage)}</p>
-            <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">{calls} مكالمة · {texts} رسالة</p>
+
+          <div className="grid grid-cols-3 gap-3 mt-4">
+            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">إجمالي الشحن</p>
+              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(charged)}</p>
+            </div>
+            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">المستهلك</p>
+              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(spent)}</p>
+            </div>
+            <div className={cn('rounded-xl p-3', low ? 'bg-danger/10' : 'bg-success/10')}>
+              <p className={cn('text-[11.5px] font-semibold', low ? 'text-danger' : 'text-success')}>المتبقي</p>
+              <p className={cn('text-h3 font-extrabold tabular-nums mt-0.5', low ? 'text-danger' : 'text-success')}>{moneyExact(n.balance)}</p>
+            </div>
           </div>
-        </div>
-        <div className="p-5 flex items-start gap-3.5">
-          <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', n.status === 'suspended' ? 'bg-danger/15 text-danger' : 'bg-primary/10 text-primary')}>
-            <CalendarClock className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-small text-muted-light dark:text-muted-dark">الرسوم الشهرية</p>
-            <p className="text-h2 font-extrabold tabular-nums leading-tight">{moneyExact(n.monthlyUsd)}</p>
-            <p className={cn('text-[11.5px] mt-1', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-              {!n.renewsAt ? 'يبدأ بعد التفعيل · يُدفع من بطاقتك' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} · من بطاقتك`}
-            </p>
+
+          <div className="mt-4 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
+            <div className={cn('h-full rounded-full transition-all', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
           </div>
-        </div>
-      </Card>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-2 text-[11.5px]">
+            <span className={low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark'}>
+              {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}
+            </span>
+            <span className="text-muted-light dark:text-muted-dark">
+              هذا الشهر: <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(usage)}</b> · {calls} مكالمة · {texts} رسالة
+            </span>
+          </div>
+        </Card>
+
+        <Card className="p-5 flex flex-col">
+          <div className="flex items-center gap-3">
+            <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', n.status === 'suspended' ? 'bg-danger/15 text-danger' : 'bg-primary/10 text-primary')}>
+              <CalendarClock className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-bold">الرسوم الشهرية</p>
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تُدفع من بطاقتك، لا من رصيد الرقم</p>
+            </div>
+          </div>
+          <p className="text-h2 font-extrabold tabular-nums mt-4">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
+          <p className={cn('text-[11.5px] mt-auto pt-2', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
+            {!n.renewsAt ? 'يبدأ بعد التفعيل' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} · ${formatDate(n.renewsAt)}`}
+          </p>
+        </Card>
+      </div>
 
       <Card>
         <div className="px-5 pt-5 pb-3">
