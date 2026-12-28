@@ -127,25 +127,29 @@ function optionsError(opts: IvrOption[], where: string, subIds: string[]): strin
   return null;
 }
 
-/** First problem with the whole menu, or null when it can be saved. */
-export function validateIvr(m: IvrMenu): string | null {
-  if (!m.name.trim()) return 'اكتب اسم القائمة';
-  if (!m.greeting.trim()) return 'اكتب رسالة الترحيب';
+/** The parts the menu editor is split into. */
+export type IvrPart = 'options' | 'subs' | 'hours' | 'basics';
+
+/** First problem with the whole menu and the editor part it is in, or null when it can be saved. */
+export function validateIvr(m: IvrMenu): { part: IvrPart; text: string } | null {
+  const at = (part: IvrPart, text: string): { part: IvrPart; text: string } => ({ part, text });
+  if (!m.name.trim()) return at('basics', 'اكتب اسم القائمة');
+  if (!m.greeting.trim()) return at('options', 'اكتب رسالة الترحيب');
   const subIds = m.submenus.map((s) => s.id);
   const main = optionsError(m.options, 'القائمة الرئيسية', subIds);
-  if (main) return main;
+  if (main) return at('options', main);
   for (const s of m.submenus) {
-    if (!s.name.trim()) return 'اكتب اسم كل قائمة فرعية';
-    if (!s.prompt.trim()) return `القائمة الفرعية «${s.name}»: اكتب ما يُقال في أولها`;
+    if (!s.name.trim()) return at('subs', 'اكتب اسم كل قائمة فرعية');
+    if (!s.prompt.trim()) return at('subs', `القائمة الفرعية «${s.name}»: اكتب ما يُقال في أولها`);
     const e = optionsError(s.options, `القائمة الفرعية «${s.name}»`, subIds);
-    if (e) return e;
+    if (e) return at('subs', e);
   }
   const fb = targetError(m.fallback, subIds);
-  if (fb) return `بعد عدم الضغط: ${fb}`;
+  if (fb) return at('options', `بعد عدم الضغط: ${fb}`);
   if (m.hours !== 'always') {
-    if (m.hours === 'custom' && (m.days.length === 0 || m.hoursFrom >= m.hoursTo)) return 'مواعيد العمل غير صحيحة';
+    if (m.hours === 'custom' && (m.days.length === 0 || m.hoursFrom >= m.hoursTo)) return at('hours', 'مواعيد العمل غير صحيحة');
     const ah = targetError(m.afterHours, subIds);
-    if (ah) return `خارج مواعيد العمل: ${ah}`;
+    if (ah) return at('hours', `خارج مواعيد العمل: ${ah}`);
   }
   return null;
 }

@@ -12,6 +12,8 @@ import { VoicePicker } from '@/components/numbers/voice';
 import { TargetPicker } from '@/components/numbers/ivrShared';
 import { IvrSimulator } from '@/components/numbers/IvrSimulator';
 import { SaveBar } from '@/components/numbers/SaveBar';
+import { SectionPills } from '@/components/numbers/SectionPills';
+import { Switch } from '@/components/numbers/Switch';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { cn } from '@/utils/cn';
 import { ltr } from '@/utils/phoneText';
@@ -35,6 +37,7 @@ import {
   validateIvr,
   type IvrMenu,
   type IvrOption,
+  type IvrPart,
   type IvrSubmenu,
 } from '@/utils/ivr';
 
@@ -56,6 +59,8 @@ export default function IvrEditor(): JSX.Element {
   if (!initial || !has('numbers.manage')) return <Navigate to={numberId ? `/numbers/${numberId}?tab=ivr` : '/numbers'} replace />;
   return <Editor key={id} initial={initial} isNew={id === 'new'} numberId={numberId} />;
 }
+
+const PARTS = [['options', 'الترحيب والخيارات'], ['subs', 'القوائم الفرعية'], ['hours', 'المواعيد والبريد الصوتي'], ['basics', 'الاسم والصوت']] as const;
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }): JSX.Element {
   return (
@@ -120,6 +125,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
   const backup = allAgents.find((a) => !a.isAi)?.id;
   const showToast = useUIStore((s) => s.showToast);
   const [f, setF] = useState<IvrMenu>(initial);
+  const [part, setPart] = useState<IvrPart>('options');
   const dirty = JSON.stringify(f) !== JSON.stringify(initial);
   const { allow } = useUnsavedGuard(dirty);
   const set = (p: Partial<IvrMenu>): void => setF((x) => ({ ...x, ...p }));
@@ -135,7 +141,11 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
 
   const save = (): void => {
     const err = validateIvr(f);
-    if (err) return showToast(err, 'error');
+    if (err) {
+      // Open the part that holds the problem: it may not be the one on screen.
+      setPart(err.part);
+      return showToast(err.text, 'error');
+    }
     const menu = { ...f, name: f.name.trim() };
     upsert(menu);
     if (owner) {
@@ -168,14 +178,9 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
         <div className="space-y-4 min-w-0">
-          <Section title="الاسم" hint={owner ? `قائمة الرقم ${ltr(owner.e164)}. فعّلها أو أوقفها من تبويب «الرد الآلي» في صفحة الرقم.` : undefined}>
-            <Input label="اسم القائمة" maxLength={60} placeholder="مثال: القائمة الرئيسية" value={f.name} onChange={(e) => set({ name: e.target.value })} />
-          </Section>
-
-          <Section title="الصوت" hint="من الأصوات التي اعتمدتها إدارة Qhub. اضغط ▶ لسماع رسالة الترحيب.">
-            <VoicePicker dialect={f.dialect} voice={f.voice} sampleText={spoken} onChange={(v) => set(v)} />
-          </Section>
-
+          <SectionPills label="أقسام القائمة" value={part} onChange={setPart} items={PARTS} />
+          {part === 'options' && (
+            <>
           <Section title="رسالة الترحيب والخيارات" hint="الترحيب يُقال مرة واحدة، ثم تُقال الخيارات بالترتيب.">
             <Textarea label="رسالة الترحيب" rows={2} maxLength={IVR_MAX_TEXT} value={f.greeting} onChange={(e) => set({ greeting: e.target.value })} placeholder="مثال: أهلًا بك في شركتنا، يسعدنا اتصالك." />
             <OptionsEditor options={f.options} submenus={f.submenus} kinds={OPTION_TARGETS} onChange={(options) => set({ options })} />
@@ -184,7 +189,24 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
               <p className="text-small mt-1 leading-relaxed">{spoken || '—'}</p>
             </div>
           </Section>
-
+          <Section title="إذا لم يضغط المتصل أو ضغط رقمًا غير موجود">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Select label="مدة الانتظار" value={f.waitSec} onChange={(e) => set({ waitSec: Number(e.target.value) })}>
+                {IVR_WAIT.map((w) => <option key={w} value={w}>{w} ثوانٍ</option>)}
+              </Select>
+              <Select label="إعادة الخيارات" value={f.repeats} onChange={(e) => set({ repeats: Number(e.target.value) })}>
+                {[1, 2, 3].map((r) => <option key={r} value={r}>{r === 1 ? 'مرة واحدة' : r === 2 ? 'مرتين' : '3 مرات'}</option>)}
+              </Select>
+            </div>
+            <div>
+              <p className="text-small font-medium mb-1.5">ثم تتحوّل المكالمة إلى</p>
+              <TargetPicker value={f.fallback} kinds={FALLBACK_TARGETS} onChange={(fallback) => set({ fallback })} />
+            </div>
+          </Section>
+            </>
+          )}
+          {part === 'subs' && (
+            <>
           <Section title="القوائم الفرعية" hint={`قائمة داخل قائمة، مثل «المرتجعات»: لها ترحيب وخيارات. حتى ${IVR_MAX_SUBMENUS} قوائم.`}>
             {f.submenus.length === 0 && <p className="text-[12px] text-muted-light dark:text-muted-dark">لا توجد قوائم فرعية.</p>}
             {f.submenus.map((s, i) => (
@@ -203,22 +225,10 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
               </Button>
             )}
           </Section>
-
-          <Section title="إذا لم يضغط المتصل أو ضغط رقمًا غير موجود">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Select label="مدة الانتظار" value={f.waitSec} onChange={(e) => set({ waitSec: Number(e.target.value) })}>
-                {IVR_WAIT.map((w) => <option key={w} value={w}>{w} ثوانٍ</option>)}
-              </Select>
-              <Select label="إعادة الخيارات" value={f.repeats} onChange={(e) => set({ repeats: Number(e.target.value) })}>
-                {[1, 2, 3].map((r) => <option key={r} value={r}>{r === 1 ? 'مرة واحدة' : r === 2 ? 'مرتين' : '3 مرات'}</option>)}
-              </Select>
-            </div>
-            <div>
-              <p className="text-small font-medium mb-1.5">ثم تتحوّل المكالمة إلى</p>
-              <TargetPicker value={f.fallback} kinds={FALLBACK_TARGETS} onChange={(fallback) => set({ fallback })} />
-            </div>
-          </Section>
-
+            </>
+          )}
+          {part === 'hours' && (
+            <>
           <Section title="مواعيد العمل" hint="خارج المواعيد يسمع المتصل رسالة أخرى بدل الخيارات.">
             <div className="flex flex-wrap gap-1.5">
               {([['always', 'طوال الوقت'], ['team', 'مواعيد عمل الفريق'], ['custom', 'مواعيد مخصّصة']] as const).map(([k, t]) => (
@@ -257,7 +267,6 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
               </>
             )}
           </Section>
-
           <Section title="البريد الصوتي" hint={usesVoicemail(f) ? 'يترك المتصل رسالته، وتصل للفريق في سجل المكالمات مع التسجيل.' : 'غير مستخدم الآن — اختره لخيار، أو لما بعد عدم الضغط، أو لخارج مواعيد العمل.'}>
             <Textarea label="ما يسمعه المتصل قبل التسجيل" rows={2} maxLength={IVR_MAX_TEXT} value={f.voicemail.greeting} onChange={(e) => set({ voicemail: { ...f.voicemail, greeting: e.target.value } })} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -268,12 +277,24 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
                 {departments.map((d) => <option key={d.id} value={d.id}>قسم {d.name}</option>)}
               </Select>
             </div>
-            <label className="flex items-center gap-2 text-small">
-              <input type="checkbox" className="h-4 w-4 accent-primary" checked={f.voicemail.transcribe} onChange={(e) => set({ voicemail: { ...f.voicemail, transcribe: e.target.checked } })} />
+            <label className="flex items-center justify-between gap-3 text-small font-medium cursor-pointer">
               تحويل الرسالة لنص مكتوب
+              <Switch label="تحويل الرسالة لنص مكتوب" checked={f.voicemail.transcribe} onChange={(transcribe) => set({ voicemail: { ...f.voicemail, transcribe } })} />
             </label>
             <p className="text-[12px] text-muted-light dark:text-muted-dark">دقائق الرسالة تُحتسب كمكالمة واردة، ويُحفظ التسجيل 90 يومًا.</p>
           </Section>
+            </>
+          )}
+          {part === 'basics' && (
+            <>
+          <Section title="الاسم" hint={owner ? `قائمة الرقم ${ltr(owner.e164)}. فعّلها أو أوقفها من تبويب «الرد الآلي» في صفحة الرقم.` : undefined}>
+            <Input label="اسم القائمة" maxLength={60} placeholder="مثال: القائمة الرئيسية" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+          </Section>
+          <Section title="الصوت" hint="من الأصوات التي اعتمدتها إدارة Qhub. اضغط ▶ لسماع رسالة الترحيب.">
+            <VoicePicker dialect={f.dialect} voice={f.voice} sampleText={spoken} onChange={(v) => set(v)} />
+          </Section>
+            </>
+          )}
           {(dirty || !isNew) && <div className="sticky bottom-3 z-20"><SaveBar dirty={dirty} onSave={save} onReset={() => setF(initial)} label={isNew ? 'إنشاء القائمة' : 'حفظ'} /></div>}
         </div>
 

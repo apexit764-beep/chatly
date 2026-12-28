@@ -1,3 +1,4 @@
+import { Switch } from '@/components/numbers/Switch';
 import { cn } from '@/utils/cn';
 
 /** The on/off card at the top of a number's IVR and voice-assistant tabs. */
@@ -32,17 +33,7 @@ export function FeatureSwitch({
         <p className="text-[12.5px] text-muted-light dark:text-muted-dark mt-0.5">{desc}</p>
         {disabledHint && <p className="text-[12px] text-warning mt-1">{disabledHint}</p>}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn('relative h-6 w-11 rounded-full transition-colors flex-shrink-0 mt-2 disabled:opacity-50 disabled:cursor-not-allowed', checked ? 'bg-success' : 'bg-border-light dark:bg-border-dark')}
-      >
-        <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', checked ? 'start-[22px]' : 'start-0.5')} />
-      </button>
+      <Switch checked={checked} disabled={disabled} label={title} onChange={onChange} className="mt-2" />
     </div>
   );
 }
