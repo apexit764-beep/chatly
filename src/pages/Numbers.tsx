@@ -68,7 +68,6 @@ import {
   searchAvailable,
   smsParts,
   useNumbersStore,
-  type DocKey,
   type NumberStatus,
   type CommLog,
   type NumberType,
@@ -96,6 +95,7 @@ import { FeatureSwitch } from '@/components/numbers/FeatureSwitch';
 import { SaveBar } from '@/components/numbers/SaveBar';
 import { SectionPills } from '@/components/numbers/SectionPills';
 import { Switch } from '@/components/numbers/Switch';
+import { DocsModal } from '@/components/numbers/DocsModal';
 import { CopyNumber } from '@/components/numbers/CopyNumber';
 import { useContactName } from '@/hooks/useContactName';
 import { downloadCsv } from '@/utils/csv';
@@ -904,66 +904,6 @@ const Row = ({ k, v }: { k: string; v: React.ReactNode }): JSX.Element => (
     <span className="font-semibold text-end">{v}</span>
   </div>
 );
-
-/* ── المستندات ──────────────────────────────────────────────────────── */
-function DocsModal({ country, onClose }: { country: string | null; onClose: () => void }): JSX.Element {
-  const submitDocs = useNumbersStore((s) => s.submitDocs);
-  const showToast = useUIStore((s) => s.showToast);
-  const c = country ? countryOf(country) : undefined;
-  const [files, setFiles] = useState<Partial<Record<DocKey, string>>>({});
-  useEffect(() => setFiles({}), [country]);
-  const complete = !!c && c.docs.every((d) => files[d]);
-  return (
-    <Modal
-      open={!!c}
-      onClose={onClose}
-      title={`مستندات ${c?.nameAr ?? ''}`}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>لاحقًا</Button>
-          <Button
-            className="text-white"
-            disabled={!complete}
-            onClick={() => {
-              if (!country) return;
-              submitDocs(country, files);
-              showToast('تم إرسال المستندات للمراجعة — يتفعّل الرقم تلقائيًا بعد الموافقة', 'success');
-              onClose();
-            }}
-          >
-            إرسال للمراجعة
-          </Button>
-        </>
-      }
-    >
-      {c && (
-        <div className="space-y-4">
-          <p className="text-small text-muted-light dark:text-muted-dark">الجهة المنظِّمة في {c.nameAr} تطلب مستندات شركتك قبل تفعيل الرقم. تُرفع مرة واحدة وتُستخدم لكل أرقامك في الدولة نفسها.</p>
-          {c.docs.map((d) => (
-            <label key={d} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-light dark:border-border-dark p-3 cursor-pointer hover:border-primary/50">
-              <span className="min-w-0">
-                <span className="block text-body font-semibold">{DOC_LABEL[d]}</span>
-                <span className="block text-[12px] text-muted-light dark:text-muted-dark truncate">{files[d] ?? 'PDF أو صورة — حتى 10MB'}</span>
-              </span>
-              {files[d] ? <Check className="h-5 w-5 text-success flex-shrink-0" /> : <FileUp className="h-5 w-5 text-primary flex-shrink-0" />}
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  if (f.size > 10 * 1024 * 1024) return showToast('الملف أكبر من 10MB', 'error');
-                  setFiles((x) => ({ ...x, [d]: f.name }));
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      )}
-    </Modal>
-  );
-}
 
 /* ── إعدادات الرقم ──────────────────────────────────────────────────── */
 /** «تسجيل المكالمات» with what it costs once it's on. */
@@ -2530,6 +2470,7 @@ export function NumberDetailPage(): JSX.Element {
   }, [tab]);
   const setTab = async (t: DetailTab): Promise<void> => {
     if (t === tab || (dirty && !(await leave()))) return;
+    allow();
     setParams({ tab: t }, { replace: true });
   };
   const [logFilter, setLogFilter] = useState<LogFilter>(() => LOG_FILTERS.find(([k]) => k === params.get('filter'))?.[0] ?? 'all');
