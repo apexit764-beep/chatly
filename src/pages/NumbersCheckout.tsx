@@ -44,7 +44,7 @@ export default function NumbersCheckout(): JSX.Element {
   const local = order.usd * currency.rate;
 
   const renewal = order.kind === 'pay' && !!order.renewal;
-  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد إيجار رقم — شهر' : 'شراء رقم — الشهر الأول';
+  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد رسوم الرقم الشهرية' : 'شراء رقم — الشهر الأول';
   const pay = (): void => {
     if (newInvalid) return;
     setStep('processing');
@@ -80,7 +80,7 @@ export default function NumbersCheckout(): JSX.Element {
           <div className="h-20 w-20 rounded-full bg-success/15 text-success flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="h-10 w-10" />
           </div>
-          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الإيجار وإعادة تفعيل الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
+          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الرسوم الشهرية وإعادة تفعيل الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
           <p className="text-body text-muted-light dark:text-muted-dark mb-5">
             {order.kind === 'topup' ? <>أُضيف {moneyExact(order.usd)} إلى رصيد الرقم <bdi dir="ltr">{order.e164}</bdi>.</> : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
           </p>

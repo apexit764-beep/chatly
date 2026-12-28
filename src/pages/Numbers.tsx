@@ -279,7 +279,24 @@ function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
                   {low && <span className="block text-[11px] font-medium">لا يكفي لدقيقة</span>}
                 </td>
                 <td className={cn('px-3 py-3 whitespace-nowrap', n.status === 'suspended' && 'text-danger')}>
-                  {!n.renewsAt ? '—' : n.status === 'suspended' ? 'فشل الدفع' : formatDate(n.renewsAt)}
+                  {!n.renewsAt ? '—' : n.status === 'suspended' ? (
+                    <span className="flex flex-col items-start gap-0.5">
+                      <span className="font-semibold">فشل الدفع</span>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            // the row opens the number; this link goes straight to paying its monthly fee
+                            e.stopPropagation();
+                            navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } });
+                          }}
+                          className="text-[12px] font-bold text-primary hover:underline"
+                        >
+                          ادفع الآن
+                        </button>
+                      )}
+                    </span>
+                  ) : formatDate(n.renewsAt)}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   <span className="text-small font-semibold text-primary inline-flex items-center gap-1">إدارة <ArrowLeft className="h-3.5 w-3.5" /></span>
@@ -512,7 +529,7 @@ export function NumbersBuyPage(): JSX.Element {
           <ArrowRight className="h-4 w-4" /> الأرقام والاتصالات
         </Link>
         <h1 className="text-h1 font-bold">شراء رقم</h1>
-        <p className="text-body text-muted-light dark:text-muted-dark mt-1">اختر الرقم المناسب من الجدول. الإيجار شهري من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
+        <p className="text-body text-muted-light dark:text-muted-dark mt-1">اختر الرقم المناسب من الجدول. الرسوم الشهرية تُدفع من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
       </div>
 
       <Card className="p-4 lg:p-5 space-y-4">
@@ -550,7 +567,7 @@ export function NumbersBuyPage(): JSX.Element {
               <table className="w-full text-small">
                 <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
                   <tr>
-                    {['الرقم', 'الدولة', 'النوع', 'يدعم', 'الإيجار الشهري', 'المستندات', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
+                    {['الرقم', 'الدولة', 'النوع', 'يدعم', 'الرسوم الشهرية', 'المستندات', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -648,7 +665,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
           <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
             <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><Ltr>{pick.e164}</Ltr></span>} />
             <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
-            <Row k="الإيجار" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
+            <Row k="الرسوم الشهرية" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
             <Row k="التجديد" v="شهريًا من بطاقتك" />
           </div>
           {c.docs.length > 0 && (
@@ -787,7 +804,7 @@ function NumberSettingsForm({ n }: { n: OwnedNumber }): JSX.Element {
   const doRelease = async (): Promise<void> => {
     const ok = await confirm({
       title: 'إلغاء الرقم؟',
-      message: `سيتوقف ${n.e164} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من إيجار الشهر ولا رصيد الرقم.`,
+      message: `سيتوقف ${n.e164} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من رسوم الشهر ولا رصيد الرقم.`,
       variant: 'danger',
       confirmText: 'نعم، إلغاء الرقم',
     });
@@ -1455,7 +1472,7 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onRedial }: { numberI
   );
 }
 
-const TX_LABEL = { topup: 'شحن', rental: 'إيجار رقم', call: 'مكالمة', sms: 'رسالة' } as const;
+const TX_LABEL = { topup: 'شحن', rental: 'رسوم الرقم الشهرية', call: 'مكالمة', sms: 'رسالة' } as const;
 
 /** One number's balance history: top-ups and what its calls and texts cost. */
 function TxList({ numberId }: { numberId: string }): JSX.Element {
@@ -2119,7 +2136,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
           <li>لن تتمكن من إجراء مكالمات أو إرسال رسائل من هذا الرقم.</li>
           <li>المكالمات الواردة على هذا الرقم وردود المساعد الصوتي تتوقف حتى تشحن رصيده.</li>
           <li>أرقامك الأخرى لا تتأثر، فلكل رقم رصيده.</li>
-          <li>الرقم يبقى مفعّلًا، فإيجاره يُدفع من بطاقتك.</li>
+          <li>الرقم يبقى مفعّلًا، فرسومه الشهرية تُدفع من بطاقتك.</li>
         </ul>
         {!canTopUp && <p className="text-[12px] text-muted-light dark:text-muted-dark">تواصل مع مسؤول الحساب لشحن الرصيد.</p>}
       </div>
@@ -2253,7 +2270,7 @@ export function NumberDetailPage(): JSX.Element {
           </Notice>
         )}
         {n.status === 'suspended' && (
-          <Notice tone="danger" text="الرقم موقوف: تعذّر دفع الإيجار من بطاقتك.">
+          <Notice tone="danger" text="الرقم موقوف: تعذّر دفع الرسوم الشهرية من بطاقتك.">
             {canManage && (
               <Button size="sm" className="text-white" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
                 انتقل للدفع
@@ -2275,7 +2292,7 @@ export function NumberDetailPage(): JSX.Element {
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-small text-muted-light dark:text-muted-dark">الإيجار الشهري</p>
+          <p className="text-small text-muted-light dark:text-muted-dark">الرسوم الشهرية</p>
           <p className="text-h2 font-extrabold tabular-nums mt-1">{moneyExact(n.monthlyUsd)}</p>
           <p className={cn('text-[11.5px] mt-0.5', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
             {!n.renewsAt ? 'يبدأ بعد التفعيل · يُدفع من بطاقتك' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} · من بطاقتك`}
