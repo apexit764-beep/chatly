@@ -785,7 +785,7 @@ function DocsModal({ country, onClose }: { country: string | null; onClose: () =
 
 /* ── إعدادات الرقم ──────────────────────────────────────────────────── */
 /** «تسجيل المكالمات» with what it costs once it's on. */
-function RecordToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }): JSX.Element {
+function RecordToggle({ checked, onChange, wide }: { checked: boolean; onChange: (v: boolean) => void; wide?: boolean }): JSX.Element {
   return (
     <div className="rounded-xl border border-border-light dark:border-border-dark">
       <label className="flex items-center justify-between gap-3 p-3 cursor-pointer">
@@ -796,7 +796,7 @@ function RecordToggle({ checked, onChange }: { checked: boolean; onChange: (v: b
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-primary" />
       </label>
       {checked && (
-        <ul className="border-t border-border-light dark:border-border-dark px-3 py-2.5 space-y-1.5 text-[12px] text-muted-light dark:text-muted-dark list-disc ps-7">
+        <ul className={cn('border-t border-border-light dark:border-border-dark px-3 py-2.5 grid grid-cols-1 gap-x-8 gap-y-1.5 text-[12px] text-muted-light dark:text-muted-dark list-disc ps-7', wide && 'lg:grid-cols-2')}>
           <li>تكلفة التسجيل <b className="text-text-light dark:text-text-dark">{rateMoney(RECORDING.perMinUsd)} / دقيقة</b> من مدة كل مكالمة مسجّلة.</li>
           <li>تُخصم من رصيد الاتصالات بعد كل مكالمة مع تكلفة المكالمة: المجموع = تكلفة المكالمة + تكلفة التسجيل.</li>
           <li>المكالمات الفائتة لا تُسجَّل ولا تُحتسب.</li>
@@ -856,8 +856,8 @@ function NumberSettingsForm({ n }: { n: OwnedNumber }): JSX.Element {
           </span>
           <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="h-5 w-5 accent-primary" />
         </label>
-        {voice && <RecordToggle checked={record} onChange={setRecord} />}
       </div>
+      {voice && <div className="lg:col-span-2"><RecordToggle wide checked={record} onChange={setRecord} /></div>}
       <div className="lg:col-span-2 flex items-center justify-between gap-2 pt-4 border-t border-border-light dark:border-border-dark">
         <Button className="text-white" onClick={save}><Check className="h-4 w-4" /> حفظ</Button>
         <Button variant="ghost" className="text-danger" onClick={() => void doRelease()}>إلغاء الرقم</Button>
@@ -2229,9 +2229,6 @@ export function NumberDetailPage(): JSX.Element {
   const charged = numTx.filter((t) => t.kind === 'topup').reduce((a, t) => a + t.usd, 0);
   const spent = -numTx.filter((t) => t.kind === 'call' || t.kind === 'sms').reduce((a, t) => a + t.usd, 0);
   const leftPct = charged > 0 ? Math.max(0, Math.min(100, Math.round((n.balance / charged) * 100))) : 0;
-  const monthLogs = allLogs.filter((l) => l.numberId === n.id && Date.parse(l.at) >= monthStart);
-  const calls = monthLogs.filter((l) => l.kind.startsWith('call')).length;
-  const texts = monthLogs.filter((l) => l.kind.startsWith('sms')).length;
   const menu = n.route.kind === 'ivr' ? menus.find((m) => m.id === n.route.menuId && m.active) : undefined;
   const voiceCap = n.caps.includes('voice');
   const tabs: [DetailTab, string, boolean?][] = [
@@ -2241,166 +2238,150 @@ export function NumberDetailPage(): JSX.Element {
     ['tx', 'حركات الرصيد'],
   ];
 
+  const suspended = n.status === 'suspended';
+  const feeDue = suspended || n.status === 'pending_payment';
+  const payFee = (): void => {
+    if (suspended) navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } });
+    else pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم تفعيل الرقم');
+  };
+
+  const balanceCard = (
+    <Card key="balance" className="p-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-bold inline-flex items-center gap-2"><Wallet className={cn('h-4 w-4', low ? 'text-danger' : 'text-success')} /> رصيد الرقم</p>
+        {canManage && (
+          <button type="button" onClick={() => { setAutoPreset(false); setTopUpOpen(true); }} className="h-8 px-3 rounded-full bg-primary/10 text-primary text-small font-bold inline-flex items-center gap-1 hover:bg-primary/15 transition-colors">
+            <Plus className="h-3.5 w-3.5" /> شحن
+          </button>
+        )}
+      </div>
+      <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-3">المتبقي</p>
+      <p className={cn('text-[1.75rem] leading-tight font-extrabold tabular-nums', low && 'text-danger')}>{moneyExact(n.balance)}</p>
+      <div className="mt-2.5 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
+        <div className={cn('h-full rounded-full', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
+      </div>
+      <dl className="mt-4 space-y-2 text-small">
+        {[['إجمالي الشحن', charged], ['المستهلك', spent], ['استهلاك هذا الشهر', usage]].map(([k, usd]) => (
+          <div key={k} className="flex justify-between gap-2">
+            <dt className="text-muted-light dark:text-muted-dark">{k}</dt>
+            <dd className="tabular-nums font-semibold">{moneyExact(Number(usd))}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className={cn('text-[11.5px] mt-3 pt-3 border-t border-border-light dark:border-border-dark', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
+        {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}
+      </p>
+    </Card>
+  );
+
+  // Everything about the monthly fee is in this one card: the amount, its state, and the way to pay when it is due.
+  const feeCard = (
+    <Card key="fee" className={cn('p-5', suspended && '!border-danger/40')}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', suspended ? 'text-danger' : 'text-primary')} /> الرسوم الشهرية</p>
+        {suspended && <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-danger/10 text-danger">فشل الدفع</span>}
+      </div>
+      <p className="text-h2 font-extrabold tabular-nums mt-3">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
+      <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">
+        {suspended
+          ? `تعذّر الدفع من بطاقتك${n.renewsAt ? ` في ${formatDate(n.renewsAt)}` : ''}، والرقم متوقف حتى تدفع.`
+          : n.status === 'pending_payment'
+            ? 'اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم.'
+            : !n.renewsAt ? 'تبدأ بعد التفعيل · من بطاقتك' : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} · من بطاقتك`}
+      </p>
+      {feeDue && canManage && (
+        <Button className="w-full text-white mt-4" onClick={payFee}>{suspended ? 'ادفع وأعد التفعيل' : 'ادفع وفعّل الرقم'}</Button>
+      )}
+    </Card>
+  );
+
   return (
     <div className="p-4 lg:p-6 page-fade space-y-5">
       <Link to="/numbers" className="text-small text-muted-light dark:text-muted-dark hover:text-current inline-flex items-center gap-1">
         <ArrowRight className="h-4 w-4" /> الأرقام والاتصالات
       </Link>
 
-      <Card className="p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-4 min-w-0">
-            <span className="h-14 w-14 rounded-xl bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} className="h-6 w-9" /></span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-h1 font-bold"><Ltr>{n.e164}</Ltr></h1>
-                <StatusBadge status={n.status} />
+      {/* The number and its tabs on one side; its money (balance, monthly fee) on the other. A fee that is due comes first. */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[auto_1fr] gap-5 items-start">
+        <div className="min-w-0">
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="flex items-center gap-4 min-w-0">
+                <span className="h-14 w-14 rounded-xl bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} className="h-6 w-9" /></span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-h1 font-bold"><Ltr>{n.e164}</Ltr></h1>
+                    <StatusBadge status={n.status} />
+                  </div>
+                  <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">{n.label} · {c?.nameAr} · {TYPE_LABEL[n.type]}</p>
+                </div>
               </div>
-              <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">{n.label} · {c?.nameAr} · {TYPE_LABEL[n.type]}</p>
-              <div className="flex flex-wrap gap-1.5 mt-2">
+              {active && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {canUse && <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => setPhone({ open: true })}><PhoneCall className="h-4 w-4" /> اتصال</Button>}
+                  {canUse && sms && <Button variant="secondary" onClick={() => setDial({ open: true, mode: 'sms' })}><MessageSquare className="h-4 w-4" /> رسالة</Button>}
+                  <Button variant="secondary" onClick={() => setIncoming(true)} title="تجربة: مكالمة تصل على هذا الرقم"><PhoneIncoming className="h-4 w-4" /> جرّب مكالمة</Button>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-bg-light dark:bg-bg-dark px-4 py-3 text-small flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
+              <span className="inline-flex items-center gap-2 flex-wrap">
+                {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600" /> : <Phone className="h-4 w-4 text-primary" />}
+                <span className="text-muted-light dark:text-muted-dark">يرد على المكالمات:</span>
+                <b>{routeLabel(n)}</b>
+                {(n.route.kind === 'ai' || n.route.kind === 'ivr') && !n.forwardTo && (
+                  <span className="text-muted-light dark:text-muted-dark">· الاحتياطي: {routeLabel({ ...n, route: { ...n.route, kind: 'agent' } })}</span>
+                )}
+              </span>
+              <span className="inline-flex flex-wrap gap-1.5">
                 {n.caps.map((cap) => <span key={cap} className="text-[11.5px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">{CAP_LABEL[cap]}</span>)}
                 {n.record && <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-danger/10 text-danger inline-flex items-center gap-1"><Mic className="h-3 w-3" /> التسجيل مفعّل</span>}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              {active && canUse && (
-                <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => setPhone({ open: true })}><PhoneCall className="h-4 w-4" /> اتصال</Button>
-              )}
-              {active && canUse && sms && (
-                <Button variant="secondary" onClick={() => setDial({ open: true, mode: 'sms' })}><MessageSquare className="h-4 w-4" /> رسالة SMS</Button>
-              )}
-              {active && (
-                <Button variant="ghost" onClick={() => setIncoming(true)} title="تجربة: مكالمة تصل على هذا الرقم"><PhoneIncoming className="h-4 w-4" /> جرّب مكالمة واردة</Button>
-              )}
-            </div>
-            {n.status === 'suspended' ? (
-              <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 flex items-center gap-4">
-                <div>
-                  <p className="text-small font-bold text-danger inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> تعذّر دفع الرسوم الشهرية</p>
-                  <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5"><b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(n.monthlyUsd)}</b> / شهر · موقوف منذ {n.renewsAt ? formatDate(n.renewsAt) : '—'}</p>
-                </div>
-                {canManage && (
-                  <Button size="sm" className="text-white flex-shrink-0" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
-                    ادفع الآن
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-border-light dark:border-border-dark px-4 py-2.5 flex items-center gap-3">
-                <span className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0"><CalendarClock className="h-4 w-4" /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11.5px] text-muted-light dark:text-muted-dark">الرسوم الشهرية · من بطاقتك</p>
-                  <p className="text-small"><b className="tabular-nums">{moneyExact(n.monthlyUsd)}</b><span className="text-muted-light dark:text-muted-dark"> / شهر · {!n.renewsAt ? 'تبدأ بعد التفعيل' : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)}`}</span></p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-bg-light dark:bg-bg-dark px-4 py-3 text-small flex items-center gap-2 flex-wrap">
-          {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600" /> : <Phone className="h-4 w-4 text-primary" />}
-          <span className="text-muted-light dark:text-muted-dark">يرد على المكالمات:</span>
-          <b>{routeLabel(n)}</b>
-          {(n.route.kind === 'ai' || n.route.kind === 'ivr') && !n.forwardTo && (
-            <span className="text-muted-light dark:text-muted-dark">· الاحتياطي: {routeLabel({ ...n, route: { ...n.route, kind: 'agent' } })}</span>
-          )}
-        </div>
-
-        {n.status === 'pending_docs' && (
-          <Notice tone="warning" text={`الرقم محجوز. ارفع مستندات ${c?.nameAr ?? ''}، وبعد اعتمادها تدفع الشهر الأول ويتفعّل.`}>
-            {canManage && <Button size="sm" className="text-white" onClick={() => setDocsFor(n.country)}><FileUp className="h-4 w-4" /> ارفع المستندات</Button>}
-          </Notice>
-        )}
-        {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة. بعد موافقة الجهة المختصة تدفع الشهر الأول ويتفعّل الرقم." />}
-        {n.status === 'pending_payment' && (
-          <Notice tone="warning" text="اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم.">
-            {canManage && (
-              <Button size="sm" className="text-white" onClick={() => pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم تفعيل الرقم')}>
-                ادفع {moneyExact(n.monthlyUsd)} وفعّل
-              </Button>
-            )}
-          </Notice>
-        )}
-      </Card>
-
-      {/* The number's balance: top-ups, what was spent, what's left. The monthly fee is paid by card, so it lives in the header, not here. */}
-      <div>
-        <Card className="p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', low ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success')}>
-                <Wallet className="h-5 w-5" />
               </span>
-              <div>
-                <p className="font-bold">رصيد الرقم</p>
-                <p className="text-[11.5px] text-muted-light dark:text-muted-dark">للمكالمات والرسائل من هذا الرقم فقط</p>
+            </div>
+
+            {n.status === 'pending_docs' && (
+              <Notice tone="warning" text={`الرقم محجوز. ارفع مستندات ${c?.nameAr ?? ''}، وبعد اعتمادها تدفع الشهر الأول ويتفعّل.`}>
+                {canManage && <Button size="sm" className="text-white" onClick={() => setDocsFor(n.country)}><FileUp className="h-4 w-4" /> ارفع المستندات</Button>}
+              </Notice>
+            )}
+            {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة. بعد موافقة الجهة المختصة تدفع الشهر الأول ويتفعّل الرقم." />}
+          </Card>
+        </div>
+
+        <aside className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-start xl:col-start-2 xl:row-start-1 xl:row-span-2">
+          {feeDue ? [feeCard, balanceCard] : [balanceCard, feeCard]}
+        </aside>
+
+        <div className="min-w-0">
+          <Card>
+            <div className="px-5 pt-5 pb-3">
+              <div role="tablist" aria-label="أقسام الرقم" className="inline-flex flex-wrap p-1 rounded-full bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark">
+                {tabs.map(([key, label, live]) => (
+                  <button
+                    key={key}
+                    role="tab"
+                    aria-selected={tab === key}
+                    onClick={() => setTab(key)}
+                    className={cn('px-4 h-9 rounded-full text-small font-semibold transition-colors inline-flex items-center gap-1.5', tab === key ? 'bg-primary text-white shadow-sm' : 'text-muted-light dark:text-muted-dark hover:text-current')}
+                    style={tab === key ? { color: '#fff' } : undefined}
+                  >
+                    {label}
+                    {live && <span className="h-2 w-2 rounded-full bg-success" title="مفعّل" />}
+                  </button>
+                ))}
               </div>
             </div>
-            {canManage && (
-              <Button size="sm" className="text-white flex-shrink-0" onClick={() => { setAutoPreset(false); setTopUpOpen(true); }}>
-                <Plus className="h-4 w-4" /> شحن
-              </Button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 mt-4">
-            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
-              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">إجمالي الشحن</p>
-              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(charged)}</p>
+            <div className="px-5 pb-5">
+              {tab === 'settings' && canManage && <NumberSettingsForm key={n.id} n={n} />}
+              {tab === 'ivr' && voiceCap && <NumberIvrTab n={n} canManage={canManage} onVoicemails={() => { setLogFilter('voicemail'); setTab('logs'); }} />}
+              {tab === 'ai' && voiceCap && <NumberAiTab key={n.id} n={n} canManage={canManage} canUse={canUse} />}
+              {tab === 'logs' && <Logs numberId={n.id} kind={logFilter} onKind={setLogFilter} canUse={canUse} canManage={canManage} onRedial={redial} />}
+              {tab === 'tx' && <TxList numberId={n.id} />}
             </div>
-            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
-              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">المستهلك</p>
-              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(spent)}</p>
-            </div>
-            <div className={cn('rounded-xl p-3', low ? 'bg-danger/10' : 'bg-success/10')}>
-              <p className={cn('text-[11.5px] font-semibold', low ? 'text-danger' : 'text-success')}>المتبقي</p>
-              <p className={cn('text-h3 font-extrabold tabular-nums mt-0.5', low ? 'text-danger' : 'text-success')}>{moneyExact(n.balance)}</p>
-            </div>
-          </div>
-
-          <div className="mt-4 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
-            <div className={cn('h-full rounded-full transition-all', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-2 text-[11.5px]">
-            <span className={low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark'}>
-              {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}
-            </span>
-            <span className="text-muted-light dark:text-muted-dark">
-              هذا الشهر: <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(usage)}</b> · {calls} مكالمة · {texts} رسالة
-            </span>
-          </div>
-        </Card>
-
+          </Card>
+        </div>
       </div>
-
-      <Card>
-        <div className="px-5 pt-5 pb-3">
-          <div role="tablist" aria-label="أقسام الرقم" className="inline-flex flex-wrap p-1 rounded-full bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark">
-            {tabs.map(([key, label, live]) => (
-              <button
-                key={key}
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
-                className={cn('px-4 h-9 rounded-full text-small font-semibold transition-colors inline-flex items-center gap-1.5', tab === key ? 'bg-primary text-white shadow-sm' : 'text-muted-light dark:text-muted-dark hover:text-current')}
-                style={tab === key ? { color: '#fff' } : undefined}
-              >
-                {label}
-                {live && <span className="h-2 w-2 rounded-full bg-success" title="مفعّل" />}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="px-5 pb-5">
-          {tab === 'settings' && canManage && <NumberSettingsForm key={n.id} n={n} />}
-          {tab === 'ivr' && voiceCap && <NumberIvrTab n={n} canManage={canManage} onVoicemails={() => { setLogFilter('voicemail'); setTab('logs'); }} />}
-          {tab === 'ai' && voiceCap && <NumberAiTab key={n.id} n={n} canManage={canManage} canUse={canUse} />}
-          {tab === 'logs' && <Logs numberId={n.id} kind={logFilter} onKind={setLogFilter} canUse={canUse} canManage={canManage} onRedial={redial} />}
-          {tab === 'tx' && <TxList numberId={n.id} />}
-        </div>
-      </Card>
 
       <TopUpModal numberId={n.id} open={topUpOpen} autoPreset={autoPreset} onClose={() => { setTopUpOpen(false); setAutoPreset(false); }} />
       <BalanceAlertModal
