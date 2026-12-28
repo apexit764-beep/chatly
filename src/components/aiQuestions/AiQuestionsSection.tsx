@@ -174,15 +174,10 @@ function AccountFilter({
 
 function AiQuestionsList({ channelId, highlightId, accountFilter }: { channelId: string; highlightId?: string | null; accountFilter?: React.ReactNode }): JSX.Element {
   const questions = useAiQuestionsStore((s) => s.questions);
-  const waitMinutes = useAiQuestionsStore((s) => s.waitMinutes[channelId]);
-  const waitFor = useAiQuestionsStore((s) => s.waitFor);
-  const setWaitMinutes = useAiQuestionsStore((s) => s.setWaitMinutes);
   const showToast = useUIStore((s) => s.showToast);
 
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
-  const [wait, setWait] = useState(String(waitFor(channelId)));
-  useEffect(() => { setWait(String(waitFor(channelId))); }, [channelId, waitMinutes, waitFor]);
 
   const mine = useMemo(() => questions.filter((q) => q.channelId === channelId), [questions, channelId]);
   const pending = mine.filter((q) => q.status === 'pending').length;
@@ -194,39 +189,9 @@ function AiQuestionsList({ channelId, highlightId, accountFilter }: { channelId:
       .sort((a, b) => (a.status === b.status ? b.lastAskedAt.localeCompare(a.lastAskedAt) : a.status === 'pending' ? -1 : 1));
   }, [mine, filter, query]);
 
-  const waitNum = Number(wait);
-  const waitValid = Number.isInteger(waitNum) && waitNum >= MIN_WAIT_MINUTES && waitNum <= MAX_WAIT_MINUTES;
-  const saveWait = (): void => {
-    if (!waitValid) return;
-    setWaitMinutes(channelId, waitNum);
-    showToast('تم حفظ مدة الانتظار', 'success');
-  };
-
   return (
     <>
       <div className="space-y-3">
-        {/* Wait before hand-over — one line */}
-        <div>
-          <div className="flex items-center gap-2 flex-wrap text-small">
-            <span className="font-semibold">مدة الانتظار قبل التحويل</span>
-            <input
-              type="number"
-              min={MIN_WAIT_MINUTES}
-              max={MAX_WAIT_MINUTES}
-              value={wait}
-              onChange={(e) => setWait(e.target.value)}
-              aria-label="مدة الانتظار قبل التحويل بالدقائق"
-              className={cn(
-                'h-8 w-16 px-2 rounded-lg bg-bg-light dark:bg-bg-dark border text-small tabular-nums text-center focus:outline-none focus:border-primary',
-                waitValid ? 'border-border-light dark:border-border-dark' : 'border-danger',
-              )}
-            />
-            <span className="text-muted-light dark:text-muted-dark">دقيقة</span>
-            <Button size="sm" className="h-8 ms-auto" onClick={saveWait} disabled={!waitValid || waitNum === waitFor(channelId)}>حفظ</Button>
-          </div>
-          {!waitValid && <span className="block text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</span>}
-        </div>
-
         {/* Search, then status tabs — same look as the Inbox list */}
         <div className="h-8 flex items-center gap-1.5 ps-2.5 pe-1 rounded-[10px] bg-bg-light dark:bg-bg-dark border border-transparent focus-within:border-primary">
           <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-light dark:text-muted-dark" />
@@ -405,6 +370,53 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * «مدة الانتظار قبل التحويل» for one account: how long the assistant waits for a
+ * colleague to answer a question it does not know before it hands the
+ * conversation over. Lives in AI settings › التحويل, under «عند عجز المساعد عن الإجابة».
+ */
+export function AiQuestionsWaitSetting({ channelId }: { channelId: string }): JSX.Element {
+  const waitMinutes = useAiQuestionsStore((s) => s.waitMinutes);
+  const waitFor = useAiQuestionsStore((s) => s.waitFor);
+  const setWaitMinutes = useAiQuestionsStore((s) => s.setWaitMinutes);
+  const showToast = useUIStore((s) => s.showToast);
+  const [wait, setWait] = useState(String(waitFor(channelId)));
+  useEffect(() => { setWait(String(waitFor(channelId))); }, [channelId, waitMinutes, waitFor]);
+
+  const waitNum = Number(wait);
+  const waitValid = Number.isInteger(waitNum) && waitNum >= MIN_WAIT_MINUTES && waitNum <= MAX_WAIT_MINUTES;
+  const saveWait = (): void => {
+    if (!waitValid) return;
+    setWaitMinutes(channelId, waitNum);
+    showToast('تم حفظ مدة الانتظار', 'success');
+  };
+
+  return (
+    <div className="mt-2 rounded-lg bg-bg-light dark:bg-bg-dark p-3">
+      <div className="flex items-center gap-2 flex-wrap text-small">
+        <span className="font-semibold">مدة الانتظار قبل التحويل</span>
+        <input
+          type="number"
+          min={MIN_WAIT_MINUTES}
+          max={MAX_WAIT_MINUTES}
+          value={wait}
+          onChange={(e) => setWait(e.target.value)}
+          aria-label="مدة الانتظار قبل التحويل بالدقائق"
+          className={cn(
+            'h-8 w-16 px-2 rounded-lg bg-surface-light dark:bg-surface-dark border text-small tabular-nums text-center focus:outline-none focus:border-primary',
+            waitValid ? 'border-border-light dark:border-border-dark' : 'border-danger',
+          )}
+        />
+        <span className="text-muted-light dark:text-muted-dark">دقيقة</span>
+        <Button size="sm" className="h-8 ms-auto" onClick={saveWait} disabled={!waitValid || waitNum === waitFor(channelId)}>حفظ</Button>
+      </div>
+      {!waitValid
+        ? <p className="text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</p>
+        : <p className="text-[11px] text-muted-light dark:text-muted-dark mt-1 leading-relaxed">يُرسل السؤال لموظفي الحساب أولًا. إذا لم يجب أحد خلال هذه المدة، تُحوَّل المحادثة.</p>}
     </div>
   );
 }

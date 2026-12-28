@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { AiQuestionsWaitSetting } from '@components/aiQuestions/AiQuestionsSection';
 import { Link, useSearchParams } from 'react-router-dom';
 import AIBalancePanel, { BalancePackPicker } from '@components/ai/AIBalancePanel';
 import ApiUsagePanel from '@components/ai/ApiUsagePanel';
@@ -1453,6 +1454,11 @@ export default function AISettings(): JSX.Element {
                     title="عند عجز المساعد عن الإجابة"
                     hint="إذا لم يجد المساعد الإجابة في معرفة الشركة أو الوثائق، يحوّل المحادثة لموظف بدل أن يخمّن."
                   />
+                  {form.transferOnFailure && (
+                    <div className="pb-3">
+                      <AiQuestionsWaitSetting channelId={scopedAccount?.id ?? DEFAULT_SCOPE} />
+                    </div>
+                  )}
                   <RuleRow
                     checked={form.transferOnNegativeSentiment}
                     onChange={(v) => update('transferOnNegativeSentiment', v)}

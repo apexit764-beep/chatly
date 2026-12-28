@@ -206,7 +206,8 @@ export const useAiQuestionsStore = create<AiQuestionsState>((set, get) => ({
   simPanelOpen: false,
   phonePush: null,
 
-  waitFor: (channelId) => get().waitMinutes[channelId] ?? DEFAULT_WAIT_MINUTES,
+  // An account without its own value takes the default set in AI settings › الإعدادات الافتراضية.
+  waitFor: (channelId) => get().waitMinutes[channelId] ?? get().waitMinutes.__default__ ?? DEFAULT_WAIT_MINUTES,
 
   setWaitMinutes: (channelId, minutes) => {
     const waitMinutes = { ...get().waitMinutes, [channelId]: minutes };
