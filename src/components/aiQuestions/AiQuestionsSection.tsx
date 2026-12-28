@@ -406,8 +406,38 @@ export function AiQuestionsWaitSetting({ channelId }: { channelId: string }): JS
     showToast('تم حفظ مدة الانتظار', 'success');
   };
 
+  const enabledFor = useAiQuestionsStore((s) => s.enabledFor);
+  const setEnabled = useAiQuestionsStore((s) => s.setEnabled);
+  const on = enabledFor[channelId] ?? enabledFor.__default__ ?? true;
+  const toggle = (): void => {
+    setEnabled(channelId, !on);
+    showToast(!on ? 'تم تفعيل «أسئلة تحتاج إجابة»' : 'تم إيقاف «أسئلة تحتاج إجابة»', 'success');
+  };
+
   return (
     <div className="mt-2 rounded-lg bg-bg-light dark:bg-bg-dark p-3">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="text-small font-semibold">أسئلة تحتاج إجابة</p>
+          <p className="text-[11px] text-muted-light dark:text-muted-dark mt-0.5 leading-relaxed">
+            {on
+              ? 'قبل التحويل، يُرسل السؤال لموظفي الحساب. إذا أجاب أحدهم خلال المدة، يرسل المساعد الإجابة للعميل ويتعلمها.'
+              : 'موقوف: يحوّل المساعد المحادثة لموظف مباشرة دون تسجيل السؤال.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="أسئلة تحتاج إجابة"
+          onClick={toggle}
+          className={cn('relative h-6 w-11 rounded-full transition-colors flex-shrink-0', on ? 'bg-primary' : 'bg-border-light dark:bg-border-dark')}
+        >
+          <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all', on ? 'start-0.5' : 'end-0.5')} />
+        </button>
+      </div>
+      {on && (
+        <div className="mt-3 pt-3 border-t border-border-light dark:border-border-dark">
       <div className="flex items-center gap-2 flex-wrap text-small">
         <span className="font-semibold">مدة الانتظار قبل التحويل</span>
         <input
@@ -427,7 +457,9 @@ export function AiQuestionsWaitSetting({ channelId }: { channelId: string }): JS
       </div>
       {!waitValid
         ? <p className="text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</p>
-        : <p className="text-[11px] text-muted-light dark:text-muted-dark mt-1 leading-relaxed">يُرسل السؤال لموظفي الحساب أولًا. إذا لم يجب أحد خلال هذه المدة، تُحوَّل المحادثة.</p>}
+        : <p className="text-[11px] text-muted-light dark:text-muted-dark mt-1 leading-relaxed">إذا لم يجب أحد خلال هذه المدة، تُحوَّل المحادثة لموظف.</p>}
+        </div>
+      )}
     </div>
   );
 }

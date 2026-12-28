@@ -45,6 +45,7 @@ export const MAX_WAIT_MINUTES = 30;
 
 const WAIT_KEY = 'qhub_ai_question_wait_v1';
 const NO_STAFF_KEY = 'qhub_sim_no_staff_v1';
+const ENABLED_KEY = 'qhub_ai_questions_enabled_v1';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -174,6 +175,8 @@ interface AiQuestionsState {
   questions: AiQuestion[];
   /** Wait before handing over, per connected account, in minutes. */
   waitMinutes: Record<string, number>;
+  /** «أسئلة تحتاج إجابة» on or off, per connected account (`__default__` for accounts without their own). */
+  enabledFor: Record<string, boolean>;
   /** Simulation: nobody who may answer is online, so the hand-over is immediate. */
   noStaffOnline: boolean;
   /** The conversation the simulation's customer panel follows. */
@@ -183,6 +186,8 @@ interface AiQuestionsState {
   phonePush: PhonePush | null;
 
   waitFor: (channelId: string) => number;
+  isEnabled: (channelId: string) => boolean;
+  setEnabled: (channelId: string, on: boolean) => void;
   setWaitMinutes: (channelId: string, minutes: number) => void;
   setNoStaffOnline: (v: boolean) => void;
   setSimConversation: (id: string | null) => void;
@@ -201,6 +206,7 @@ interface AiQuestionsState {
 export const useAiQuestionsStore = create<AiQuestionsState>((set, get) => ({
   questions: SEED,
   waitMinutes: readJson<Record<string, number>>(WAIT_KEY, {}),
+  enabledFor: readJson<Record<string, boolean>>(ENABLED_KEY, {}),
   noStaffOnline: readJson<boolean>(NO_STAFF_KEY, false),
   simConversationId: null,
   simPanelOpen: false,
@@ -208,6 +214,14 @@ export const useAiQuestionsStore = create<AiQuestionsState>((set, get) => ({
 
   // An account without its own value takes the default set in AI settings › الإعدادات الافتراضية.
   waitFor: (channelId) => get().waitMinutes[channelId] ?? get().waitMinutes.__default__ ?? DEFAULT_WAIT_MINUTES,
+
+  isEnabled: (channelId) => get().enabledFor[channelId] ?? get().enabledFor.__default__ ?? true,
+
+  setEnabled: (channelId, on) => {
+    const enabledFor = { ...get().enabledFor, [channelId]: on };
+    try { localStorage.setItem(ENABLED_KEY, JSON.stringify(enabledFor)); } catch { /* ignore */ }
+    set({ enabledFor });
+  },
 
   setWaitMinutes: (channelId, minutes) => {
     const waitMinutes = { ...get().waitMinutes, [channelId]: minutes };
@@ -225,6 +239,11 @@ export const useAiQuestionsStore = create<AiQuestionsState>((set, get) => ({
   dismissPhonePush: () => set({ phonePush: null }),
 
   ask: (channelId, conversationId, text) => {
+    // Feature off for this account: the old behaviour — hand over straight away, nothing recorded.
+    if (!get().isEnabled(channelId)) {
+      transferToStaff(conversationId);
+      return 'transferred';
+    }
     const now = new Date().toISOString();
     const existing = get().questions.find((q) => q.channelId === channelId && isSimilarQuestion(q.text, text));
 
