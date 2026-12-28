@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
 import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2 } from 'lucide-react';
-import { Button, ChannelIcon, Modal, useConfirm } from '@components/ui';
+import { Button, ChannelIcon, Drawer, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useInboxStore } from '@/store/useInboxStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -31,7 +31,7 @@ function times(n: number): string {
 
 /**
  * «أسئلة تحتاج إجابة» in the top bar, for staff whose role holds the permission: an icon with the count
- * of questions waiting on their accounts. It opens a pop-up with the accounts as chips (each with its
+ * of questions waiting on their accounts. It opens a side panel with the accounts as chips (each with its
  * own count) and the list of the chosen account. A question notification (link `?aiq=<id>` on any page)
  * opens it straight away on that question's account with the card highlighted.
  */
@@ -87,7 +87,7 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
           </span>
         )}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" size="xl">
+      <Drawer open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" side="end" width="w-[560px]">
         <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed mb-4">
           أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
         </p>
@@ -117,7 +117,7 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
           </div>
         )}
         {current && <AiQuestionsList key={current} channelId={current} highlightId={highlightId} />}
-      </Modal>
+      </Drawer>
     </>
   );
 }
