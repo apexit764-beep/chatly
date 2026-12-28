@@ -35,6 +35,7 @@ import {
   Grid3x3,
   History,
   Delete,
+  CalendarClock,
 } from 'lucide-react';
 import { Button, Card, Input, Modal, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -141,37 +142,67 @@ const STATUS_TONE: Record<NumberStatus, string> = {
 };
 
 /** «الأرقام والاتصالات» — the client's numbers; each one opens its own page (settings, balance, calls). */
+type NumbersTab = 'mine' | 'buy';
+
 export default function Numbers(): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const { has } = usePermission();
   const canManage = has('numbers.manage');
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  // «شراء رقم» is a tab, not a page: the URL keeps it (?tab=buy) so refresh and old links land on it.
+  // With no number yet, buying is the only useful thing here, so it opens first.
+  const asked = params.get('tab');
+  const tab: NumbersTab = !canManage ? 'mine' : asked === 'buy' ? 'buy' : asked === 'mine' ? 'mine' : numbers.length === 0 ? 'buy' : 'mine';
+  const setTab = (t: NumbersTab): void => {
+    const next = new URLSearchParams(params);
+    next.set('tab', t);
+    setParams(next, { replace: true });
+  };
 
   return (
-    <div className="p-4 lg:p-6 page-fade space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
-          <p className="text-body text-muted-light dark:text-muted-dark mt-1">أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.</p>
-        </div>
-        {canManage && (
-          <Button className="text-white" onClick={() => navigate('/numbers/buy')}>
-            <Plus className="h-4 w-4" /> شراء رقم
-          </Button>
-        )}
+    <div className="p-4 lg:p-6 page-fade space-y-5">
+      <div>
+        <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
+        <p className="text-body text-muted-light dark:text-muted-dark mt-1">أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.</p>
       </div>
 
-      <NumbersBrief />
+      {canManage && (
+        <div role="tablist" aria-label="الأرقام" className="flex items-center gap-1 border-b border-border-light dark:border-border-dark overflow-x-auto">
+          {([
+            ['mine', 'أرقامي', Phone, numbers.length],
+            ['buy', 'شراء رقم', Plus, null],
+          ] as const).map(([key, label, Icon, count]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={cn(
+                'h-10 px-4 text-small font-medium border-b-2 -mb-px transition-colors flex items-center gap-2 whitespace-nowrap',
+                tab === key ? 'border-primary text-current' : 'border-transparent text-muted-light dark:text-muted-dark hover:text-current',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+              {count !== null && <span className="text-[11px] px-1.5 rounded-full bg-border-light dark:bg-border-dark tabular-nums">{count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <Card>
-        <div className="px-5 pt-5 pb-3 flex items-center gap-2">
-          <h2 className="text-h3 font-bold">أرقامي</h2>
-          <span className="text-[11px] px-1.5 rounded-full bg-border-light dark:bg-border-dark">{numbers.length}</span>
-        </div>
-        <div className="px-5 pb-5">
-          <MyNumbers canManage={canManage} />
-        </div>
-      </Card>
+      {tab === 'buy' ? (
+        <>
+          <NumbersBrief />
+          <BuyNumbersPanel />
+        </>
+      ) : (
+        <Card>
+          <div className="p-5">
+            <MyNumbers canManage={canManage} onBuy={() => setTab('buy')} />
+          </div>
+        </Card>
+      )}
 
       <BalanceAlertModal canTopUp={canManage} onTopUp={(id, auto) => navigate(`/numbers/${id}?topup=${auto ? 'auto' : '1'}`)} />
     </div>
@@ -230,7 +261,7 @@ const StatusBadge = ({ status }: { status: NumberStatus }): JSX.Element => (
 );
 
 /* ── أرقامي ─────────────────────────────────────────────────────────── */
-function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
+function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const routeLabel = useRouteLabel();
   const navigate = useNavigate();
@@ -239,7 +270,7 @@ function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
       <div className="py-12 text-center">
         <Globe2 className="h-8 w-8 mx-auto text-muted-light dark:text-muted-dark" />
         <p className="text-body font-semibold mt-3">لم تشترِ أي رقم بعد</p>
-        {canManage && <Button className="text-white mt-4" onClick={() => navigate('/numbers/buy')}><Plus className="h-4 w-4" /> شراء رقم</Button>}
+        {canManage && <Button className="text-white mt-4" onClick={onBuy}><Plus className="h-4 w-4" /> شراء رقم</Button>}
       </div>
     );
   }
@@ -279,7 +310,24 @@ function MyNumbers({ canManage }: { canManage: boolean }): JSX.Element {
                   {low && <span className="block text-[11px] font-medium">لا يكفي لدقيقة</span>}
                 </td>
                 <td className={cn('px-3 py-3 whitespace-nowrap', n.status === 'suspended' && 'text-danger')}>
-                  {!n.renewsAt ? '—' : n.status === 'suspended' ? 'فشل الدفع' : formatDate(n.renewsAt)}
+                  {!n.renewsAt ? '—' : n.status === 'suspended' ? (
+                    <span className="flex flex-col items-start gap-0.5">
+                      <span className="font-semibold">فشل الدفع</span>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            // the row opens the number; this link goes straight to paying its monthly fee
+                            e.stopPropagation();
+                            navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } });
+                          }}
+                          className="text-[12px] font-bold text-primary hover:underline"
+                        >
+                          ادفع الآن
+                        </button>
+                      )}
+                    </span>
+                  ) : formatDate(n.renewsAt)}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   <span className="text-small font-semibold text-primary inline-flex items-center gap-1">إدارة <ArrowLeft className="h-3.5 w-3.5" /></span>
@@ -482,8 +530,12 @@ function availableRows(country: string, type: NumberType | '', contains: string)
 const PAGE = 30;
 
 /** «شراء رقم» — a table of numbers on offer, filtered by country (Arab first), type and digits. */
+/** The old /numbers/buy page is now a tab of /numbers. */
 export function NumbersBuyPage(): JSX.Element {
-  const { has } = usePermission();
+  return <Navigate to="/numbers?tab=buy" replace />;
+}
+
+function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
   const docs = useNumbersStore((s) => s.docs);
   const owned = useNumbersStore((s) => s.numbers);
@@ -495,7 +547,6 @@ export function NumbersBuyPage(): JSX.Element {
   const digits = contains.replace(/\D/g, '');
   const rows = useMemo(() => availableRows(country, type, digits).filter((r) => !owned.some((n) => n.e164 === r.e164)), [country, type, digits, owned]);
   useEffect(() => setLimit(PAGE), [country, type, digits]);
-  if (!has('numbers.manage')) return <Navigate to="/numbers" replace />;
   const cur = country ? countryOf(country) : undefined;
   const docsCell = (c: NumberCountry): JSX.Element => {
     if (c.docs.length === 0) return <span className="text-success font-medium">لا يحتاج</span>;
@@ -506,16 +557,9 @@ export function NumbersBuyPage(): JSX.Element {
   };
 
   return (
-    <div className="p-4 lg:p-6 page-fade space-y-5">
-      <div>
-        <Link to="/numbers" className="text-small text-muted-light dark:text-muted-dark hover:text-current inline-flex items-center gap-1 mb-2">
-          <ArrowRight className="h-4 w-4" /> الأرقام والاتصالات
-        </Link>
-        <h1 className="text-h1 font-bold">شراء رقم</h1>
-        <p className="text-body text-muted-light dark:text-muted-dark mt-1">اختر الرقم المناسب من الجدول. الإيجار شهري من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
-      </div>
-
+    <div className="space-y-5">
       <Card className="p-4 lg:p-5 space-y-4">
+        <p className="text-small text-muted-light dark:text-muted-dark">اختر الرقم المناسب من الجدول. الرسوم الشهرية تُدفع من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <CountryPicker value={country} onChange={setCountry} allowAll />
           <Select label="نوع الرقم" value={type} onChange={(e) => setType(e.target.value as NumberType | '')}>
@@ -550,7 +594,7 @@ export function NumbersBuyPage(): JSX.Element {
               <table className="w-full text-small">
                 <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
                   <tr>
-                    {['الرقم', 'الدولة', 'النوع', 'يدعم', 'الإيجار الشهري', 'المستندات', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
+                    {['الرقم', 'الدولة', 'النوع', 'يدعم', 'الرسوم الشهرية', 'المستندات', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -648,7 +692,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
           <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
             <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><Ltr>{pick.e164}</Ltr></span>} />
             <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
-            <Row k="الإيجار" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
+            <Row k="الرسوم الشهرية" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
             <Row k="التجديد" v="شهريًا من بطاقتك" />
           </div>
           {c.docs.length > 0 && (
@@ -787,7 +831,7 @@ function NumberSettingsForm({ n }: { n: OwnedNumber }): JSX.Element {
   const doRelease = async (): Promise<void> => {
     const ok = await confirm({
       title: 'إلغاء الرقم؟',
-      message: `سيتوقف ${n.e164} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من إيجار الشهر ولا رصيد الرقم.`,
+      message: `سيتوقف ${n.e164} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من رسوم الشهر ولا رصيد الرقم.`,
       variant: 'danger',
       confirmText: 'نعم، إلغاء الرقم',
     });
@@ -1455,7 +1499,7 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onRedial }: { numberI
   );
 }
 
-const TX_LABEL = { topup: 'شحن', rental: 'إيجار رقم', call: 'مكالمة', sms: 'رسالة' } as const;
+const TX_LABEL = { topup: 'شحن', rental: 'رسوم الرقم الشهرية', call: 'مكالمة', sms: 'رسالة' } as const;
 
 /** One number's balance history: top-ups and what its calls and texts cost. */
 function TxList({ numberId }: { numberId: string }): JSX.Element {
@@ -2119,7 +2163,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
           <li>لن تتمكن من إجراء مكالمات أو إرسال رسائل من هذا الرقم.</li>
           <li>المكالمات الواردة على هذا الرقم وردود المساعد الصوتي تتوقف حتى تشحن رصيده.</li>
           <li>أرقامك الأخرى لا تتأثر، فلكل رقم رصيده.</li>
-          <li>الرقم يبقى مفعّلًا، فإيجاره يُدفع من بطاقتك.</li>
+          <li>الرقم يبقى مفعّلًا، فرسومه الشهرية تُدفع من بطاقتك.</li>
         </ul>
         {!canTopUp && <p className="text-[12px] text-muted-light dark:text-muted-dark">تواصل مع مسؤول الحساب لشحن الرصيد.</p>}
       </div>
@@ -2181,6 +2225,10 @@ export function NumberDetailPage(): JSX.Element {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const monthTx = allTx.filter((t) => t.numberId === n.id && (t.kind === 'call' || t.kind === 'sms') && Date.parse(t.at) >= monthStart);
   const usage = -monthTx.reduce((a, t) => a + t.usd, 0);
+  const numTx = allTx.filter((t) => t.numberId === n.id);
+  const charged = numTx.filter((t) => t.kind === 'topup').reduce((a, t) => a + t.usd, 0);
+  const spent = -numTx.filter((t) => t.kind === 'call' || t.kind === 'sms').reduce((a, t) => a + t.usd, 0);
+  const leftPct = charged > 0 ? Math.max(0, Math.min(100, Math.round((n.balance / charged) * 100))) : 0;
   const monthLogs = allLogs.filter((l) => l.numberId === n.id && Date.parse(l.at) >= monthStart);
   const calls = monthLogs.filter((l) => l.kind.startsWith('call')).length;
   const texts = monthLogs.filter((l) => l.kind.startsWith('sms')).length;
@@ -2253,7 +2301,7 @@ export function NumberDetailPage(): JSX.Element {
           </Notice>
         )}
         {n.status === 'suspended' && (
-          <Notice tone="danger" text="الرقم موقوف: تعذّر دفع الإيجار من بطاقتك.">
+          <Notice tone="danger" text="الرقم موقوف: تعذّر دفع الرسوم الشهرية من بطاقتك.">
             {canManage && (
               <Button size="sm" className="text-white" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
                 انتقل للدفع
@@ -2263,28 +2311,68 @@ export function NumberDetailPage(): JSX.Element {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4">
-          <p className="text-small text-muted-light dark:text-muted-dark inline-flex items-center gap-1.5"><Wallet className="h-4 w-4" /> رصيد الرقم</p>
-          <div className="flex items-end justify-between gap-2 mt-1">
-            <p className={cn('text-h2 font-extrabold tabular-nums', low && 'text-danger')}>{moneyExact(n.balance)}</p>
-            {canManage && <Button size="sm" className="text-white" onClick={() => { setAutoPreset(false); setTopUpOpen(true); }}><Plus className="h-4 w-4" /> شحن</Button>}
+      {/* The number's balance (top-ups, what was spent, what's left) is one card; the monthly fee is paid by card, so it stands apart. */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Card className="lg:col-span-2 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', low ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success')}>
+                <Wallet className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-bold">رصيد الرقم</p>
+                <p className="text-[11.5px] text-muted-light dark:text-muted-dark">للمكالمات والرسائل من هذا الرقم فقط</p>
+              </div>
+            </div>
+            {canManage && (
+              <Button size="sm" className="text-white flex-shrink-0" onClick={() => { setAutoPreset(false); setTopUpOpen(true); }}>
+                <Plus className="h-4 w-4" /> شحن
+              </Button>
+            )}
           </div>
-          <p className={cn('text-[11.5px] mt-0.5', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-            {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'للمكالمات والرسائل من هذا الرقم فقط'}
-          </p>
+
+          <div className="grid grid-cols-3 gap-3 mt-4">
+            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">إجمالي الشحن</p>
+              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(charged)}</p>
+            </div>
+            <div className="rounded-xl bg-bg-light dark:bg-bg-dark p-3">
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">المستهلك</p>
+              <p className="text-h3 font-extrabold tabular-nums mt-0.5">{moneyExact(spent)}</p>
+            </div>
+            <div className={cn('rounded-xl p-3', low ? 'bg-danger/10' : 'bg-success/10')}>
+              <p className={cn('text-[11.5px] font-semibold', low ? 'text-danger' : 'text-success')}>المتبقي</p>
+              <p className={cn('text-h3 font-extrabold tabular-nums mt-0.5', low ? 'text-danger' : 'text-success')}>{moneyExact(n.balance)}</p>
+            </div>
+          </div>
+
+          <div className="mt-4 h-2 rounded-full bg-border-light dark:bg-border-dark overflow-hidden" title={`المتبقي ${leftPct}%`}>
+            <div className={cn('h-full rounded-full transition-all', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-2 text-[11.5px]">
+            <span className={low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark'}>
+              {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}
+            </span>
+            <span className="text-muted-light dark:text-muted-dark">
+              هذا الشهر: <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(usage)}</b> · {calls} مكالمة · {texts} رسالة
+            </span>
+          </div>
         </Card>
-        <Card className="p-4">
-          <p className="text-small text-muted-light dark:text-muted-dark">الإيجار الشهري</p>
-          <p className="text-h2 font-extrabold tabular-nums mt-1">{moneyExact(n.monthlyUsd)}</p>
-          <p className={cn('text-[11.5px] mt-0.5', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-            {!n.renewsAt ? 'يبدأ بعد التفعيل · يُدفع من بطاقتك' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} · من بطاقتك`}
+
+        <Card className="p-5 flex flex-col">
+          <div className="flex items-center gap-3">
+            <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', n.status === 'suspended' ? 'bg-danger/15 text-danger' : 'bg-primary/10 text-primary')}>
+              <CalendarClock className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-bold">الرسوم الشهرية</p>
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تُدفع من بطاقتك، لا من رصيد الرقم</p>
+            </div>
+          </div>
+          <p className="text-h2 font-extrabold tabular-nums mt-4">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
+          <p className={cn('text-[11.5px] mt-auto pt-2', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
+            {!n.renewsAt ? 'يبدأ بعد التفعيل' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} · ${formatDate(n.renewsAt)}`}
           </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-small text-muted-light dark:text-muted-dark">استهلاك هذا الشهر</p>
-          <p className="text-h2 font-extrabold tabular-nums mt-1">{moneyExact(usage)}</p>
-          <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{calls} مكالمة · {texts} رسالة</p>
         </Card>
       </div>
 

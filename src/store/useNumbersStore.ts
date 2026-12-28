@@ -46,7 +46,7 @@ export const STATUS_LABEL: Record<NumberStatus, string> = {
   pending_docs: 'بانتظار المستندات',
   in_review: 'المستندات قيد المراجعة',
   pending_payment: 'بانتظار الدفع',
-  suspended: 'موقوف — تعذّر دفع الإيجار',
+  suspended: 'موقوف',
 };
 
 /** What the admin offers for one number type in one country. */
