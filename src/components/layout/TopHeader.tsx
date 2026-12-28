@@ -27,6 +27,7 @@ import { useLanguageStore } from '@/store/useLanguageStore';
 import { Avatar, useConfirm } from '@components/ui';
 import { HeaderSearch } from '@components/ui/HeaderSearch';
 import { SimulationMenu } from '@components/aiQuestions/SimulationMenu';
+import { InternalCallsMenu } from '@components/internalCalls/InternalCallsMenu';
 import { getAppMode } from '@/utils/mode';
 import { timeAgo } from '@/utils/format';
 import { cn } from '@/utils/cn';
@@ -167,6 +168,7 @@ export function TopHeader(): JSX.Element {
             <Code2 className="h-[18px] w-[18px]" />
           </NavLink>
         )}
+        {getAppMode() === 'client' && <InternalCallsMenu />}
         <div className="relative">
           <button
             onClick={toggleNotifications}
