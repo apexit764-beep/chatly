@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { X, Send, Sparkles, BookOpen, UserCheck, Clock, RefreshCw, Bot } from 'lucide-react';
 import { useSupportStore, BUSINESS_HOURS_TEXT } from '@/store/useSupportStore';
 import { AiAvatar, Avatar } from '@components/ui';
@@ -52,6 +52,8 @@ export function SupportChat(): JSX.Element {
   const open = useSupportStore((s) => s.open);
   const setOpen = useSupportStore((s) => s.setOpen);
   const toggleOpen = useSupportStore((s) => s.toggleOpen);
+  // Pages whose table rows end in a button: a smaller button in the corner, clear of that column.
+  const docked = useLocation().pathname.startsWith('/numbers');
   const messages = useSupportStore((s) => s.messages);
   const unread = useSupportStore((s) => s.unread);
   const agentTyping = useSupportStore((s) => s.agentTyping);
@@ -193,12 +195,12 @@ export function SupportChat(): JSX.Element {
         style={fabPos ? { left: fabPos.x, top: fabPos.y } : undefined}
         className={cn(
           'fixed z-[90] group touch-none select-none',
-          !fabPos && 'bottom-6 end-6',
+          !fabPos && (docked ? 'bottom-1.5 end-1' : 'bottom-6 end-6'),
           dragging ? 'cursor-grabbing' : 'cursor-grab'
         )}
       >
         {/* Pulse rings */}
-        {!open && !dragging && (
+        {!open && !dragging && !docked && (
           <>
             <span className="absolute inset-0 rounded-full bg-primary/20 animate-ping" />
             <span className="absolute inset-[-4px] rounded-full bg-primary/10 animate-pulse" />
@@ -206,7 +208,8 @@ export function SupportChat(): JSX.Element {
         )}
         <span
           className={cn(
-            'relative h-14 w-14 rounded-full shadow-xl flex items-center justify-center transition-all duration-300',
+            docked ? 'h-10 w-10' : 'h-14 w-14',
+            'relative rounded-full shadow-xl flex items-center justify-center transition-all duration-300',
             'bg-gradient-to-br from-primary to-primary-dark text-white',
             'group-hover:scale-110 group-hover:shadow-2xl group-hover:shadow-primary/30',
             dragging ? 'scale-110 shadow-2xl shadow-primary/40' : 'group-active:scale-95',

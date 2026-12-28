@@ -689,7 +689,9 @@ export const notifications: Notification[] = [
   { id: 'n2', title: 'رسالة جديدة', body: 'أحمد الشعيلي: هل الشقة في الخوض ما زالت متاحة؟', timestamp: nowMinus(15), read: false, type: 'message' },
   { id: 'n3', title: 'حملة مكتملة', body: 'تم إرسال حملة "تجديد عقود المالكين" بنجاح', timestamp: nowMinus(60 * 2), read: true, type: 'campaign' },
   { id: 'n4', title: 'إسناد محادثة', body: 'تم إسناد محادثة جديدة إليك', timestamp: nowMinus(60 * 5), read: true, type: 'system' },
+  { id: 'n7', title: 'مكالمة فائتة', body: 'اتصل \u2066+447911123456\u2069 على الدعم — بريطانيا ولم يُرد عليه.', timestamp: nowMinus(60 * 24), read: false, type: 'system', link: '/numbers/num_gb1?tab=logs', audience: { permission: 'numbers.view' } },
   { id: 'n5', title: 'كسبت 4,500 نقطة', body: 'اشتركت شركة الريان في باقة الأعمال (سنوي) من خلال رابطك.', timestamp: nowMinus(60 * 24 * 2), read: false, type: 'system', link: '/referral' },
+  { id: 'n8', title: 'توقف رقم — فشل دفع الرسوم الشهرية', body: 'تعذّر الدفع من بطاقتك لرقم \u2066+4930555012345\u2069 (فرع برلين — ألمانيا). ادفع ليعود للعمل.', timestamp: nowMinus(60 * 24 * 3), read: false, type: 'system', link: '/numbers/num_de1', audience: { permission: 'numbers.manage' } },
   { id: 'n6', title: 'كسبت 500 نقطة', body: 'اشترك متجر نور في باقة البداية (شهري) من خلال رابطك.', timestamp: nowMinus(60 * 24 * 7), read: false, type: 'system', link: '/referral' },
 ];
 

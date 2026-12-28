@@ -86,10 +86,10 @@ export function SimulationMenu(): JSX.Element {
         )}
       >
         <FastForward className="h-4 w-4" />
-        محاكاة
+        <span className="max-sm:sr-only">محاكاة</span>
       </button>
       {open && (
-        <div className="absolute top-11 end-0 w-72 rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark shadow-xl p-1.5 z-50">
+        <div className="absolute top-11 end-0 w-72 max-sm:fixed max-sm:inset-x-3 max-sm:top-14 max-sm:w-auto rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark shadow-xl p-1.5 z-50">
           <p className="px-3 pt-1.5 pb-1 text-[11px] font-bold text-muted-light dark:text-muted-dark">أسئلة تحتاج إجابة</p>
           <button className={item} onClick={() => { setAskOpen(true); setOpen(false); }}>
             <HelpCircle className="h-4 w-4 text-primary" />

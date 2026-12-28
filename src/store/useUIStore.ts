@@ -3,6 +3,8 @@ import { create } from 'zustand';
 interface UIState {
   sidebarCollapsed: boolean;
   iconSidebarCollapsed: boolean;
+  /** The main menu on phones and tablets: a drawer opened from the header. */
+  mobileNavOpen: boolean;
   sectionSidebarCollapsed: boolean;
   conversationListCollapsed: boolean;
   detailsCollapsed: boolean;
@@ -13,6 +15,7 @@ interface UIState {
   toggleSidebar: () => void;
   setSidebarCollapsed: (v: boolean) => void;
   toggleIconSidebar: () => void;
+  setMobileNavOpen: (v: boolean) => void;
   toggleSectionSidebar: () => void;
   toggleConversationList: () => void;
   toggleDetails: () => void;
@@ -27,6 +30,7 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   sidebarCollapsed: false,
   iconSidebarCollapsed: false,
+  mobileNavOpen: false,
   sectionSidebarCollapsed: false,
   conversationListCollapsed: false,
   detailsCollapsed: false,
@@ -35,6 +39,7 @@ export const useUIStore = create<UIState>((set) => ({
   toast: null,
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),
+  setMobileNavOpen: (v) => set({ mobileNavOpen: v }),
   toggleIconSidebar: () => set((s) => ({ iconSidebarCollapsed: !s.iconSidebarCollapsed })),
   toggleSectionSidebar: () => set((s) => ({ sectionSidebarCollapsed: !s.sectionSidebarCollapsed })),
   toggleConversationList: () => set((s) => ({ conversationListCollapsed: !s.conversationListCollapsed })),

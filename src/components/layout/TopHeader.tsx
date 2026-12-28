@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -8,6 +8,8 @@ import {
   Code2,
   ChevronLeft,
   Menu,
+  Search,
+  X,
   CreditCard,
   Settings as SettingsIcon,
   LogOut,
@@ -92,6 +94,8 @@ export function TopHeader(): JSX.Element {
   const unreadNotifs = notifications.filter((n) => !n.read).length;
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => setSearchOpen(false), [location.pathname]);
   const pageLabel = currentPageLabel(location.pathname);
 
   // Availability is read from — and written to — the signed-in user's own row in
@@ -99,6 +103,7 @@ export function TopHeader(): JSX.Element {
   const agents = useDataStore((s) => s.agents);
   const updateAgent = useDataStore((s) => s.updateAgent);
   const showToast = useUIStore((s) => s.showToast);
+  const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen);
   const selfAgent = useMemo(() => {
     if (!user) return null;
     const email = user.email.trim().toLowerCase();
@@ -113,10 +118,11 @@ export function TopHeader(): JSX.Element {
   };
 
   return (
-    <header className="h-14 bg-white dark:bg-surface-dark border-b border-border-light dark:border-border-dark flex items-center gap-3 px-5 sticky top-0 z-20 flex-shrink-0">
+    <header className="h-14 bg-white dark:bg-surface-dark border-b border-border-light dark:border-border-dark flex items-center gap-2 px-3 md:gap-3 md:px-5 sticky top-0 z-20 flex-shrink-0">
       {/* Mobile menu toggle */}
       <button
-        className="lg:hidden h-9 w-9 rounded-lg flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark"
+        onClick={() => setMobileNavOpen(true)}
+        className="lg:hidden flex-shrink-0 h-9 w-9 rounded-lg flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark"
         aria-label={t('القائمة')}
       >
         <Menu className="h-5 w-5" />
@@ -129,10 +135,22 @@ export function TopHeader(): JSX.Element {
         <span className="font-semibold">{t(pageLabel)}</span>
       </nav>
 
-      {/* Search */}
-      <div className="flex-1 flex justify-center">
+      {/* Search — on phones it opens from an icon, over the header, so the actions beside it stay reachable. */}
+      <div className={cn('flex-1 justify-center', searchOpen ? 'flex absolute inset-0 z-10 items-center gap-2 px-3 bg-white dark:bg-surface-dark md:static md:px-0 md:bg-transparent' : 'hidden md:flex')}>
         <HeaderSearch />
+        {searchOpen && (
+          <button onClick={() => setSearchOpen(false)} aria-label={t('إغلاق البحث')} className="md:hidden flex-shrink-0 h-9 w-9 rounded-lg flex items-center justify-center text-muted-light dark:text-muted-dark">
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
+      <button
+        onClick={() => setSearchOpen(true)}
+        aria-label={t('بحث')}
+        className="md:hidden me-auto flex-shrink-0 h-9 w-9 rounded-lg flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark"
+      >
+        <Search className="h-[18px] w-[18px]" />
+      </button>
 
       {/* Action buttons */}
       <div className="flex items-center gap-1">
@@ -200,7 +218,7 @@ export function TopHeader(): JSX.Element {
       </div>
 
       {/* Divider */}
-      <div className="h-7 w-px bg-border-light dark:bg-border-dark mx-1" />
+      <div className="hidden sm:block h-7 w-px bg-border-light dark:bg-border-dark mx-1" />
 
       {/* Profile chip */}
       {user && (
@@ -408,7 +426,7 @@ function NotificationsDropdown({
   return (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} />
-      <div className="absolute end-0 top-full mt-2 w-[360px] max-w-[92vw] bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card shadow-card-hover z-40 overflow-hidden">
+      <div className="absolute end-0 top-full mt-2 w-[360px] max-w-[92vw] max-sm:fixed max-sm:inset-x-3 max-sm:top-14 max-sm:mt-0 max-sm:w-auto max-sm:max-w-none bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card shadow-card-hover z-40 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border-light dark:border-border-dark">
           <div className="flex items-center gap-2">

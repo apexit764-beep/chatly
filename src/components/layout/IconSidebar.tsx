@@ -1,4 +1,6 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Inbox as InboxIcon,
@@ -19,6 +21,7 @@ import {
   Workflow,
   MessageCircleQuestion,
   Database,
+  X,
 } from 'lucide-react';
 
 import { useTranslation } from '@/i18n/useTranslation';
@@ -74,10 +77,21 @@ export function IconSidebar(): JSX.Element {
   const conversations = useDataStore((s) => s.conversations);
   const collapsed = useUIStore((s) => s.iconSidebarCollapsed);
   const toggleCollapsed = useUIStore((s) => s.toggleIconSidebar);
+  const mobileNavOpen = useUIStore((s) => s.mobileNavOpen);
+  const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen);
+  const { pathname } = useLocation();
+  // Picking a page closes the drawer; so does Escape.
+  useEffect(() => setMobileNavOpen(false), [pathname, setMobileNavOpen]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') setMobileNavOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen, setMobileNavOpen]);
   const { has } = usePermission();
   const inboxUnread = conversations.reduce((acc, c) => acc + (c.unreadCount > 0 ? 1 : 0), 0);
 
-  const renderItem = (item: NavItem): JSX.Element => {
+  const renderItem = (item: NavItem, collapsed = false): JSX.Element => {
     const Icon = item.icon;
     const badge = item.badgeKey === 'inboxUnread' ? inboxUnread : 0;
 
@@ -153,11 +167,10 @@ export function IconSidebar(): JSX.Element {
   }));
 
   // === COLLAPSED ===
-  if (collapsed) {
-    return (
+  const rail = (
       <aside
         className={cn(
-          'w-[64px] flex-shrink-0 h-full sticky top-0 flex flex-col items-center py-3 z-30 text-white',
+          'w-[64px] flex-shrink-0 h-full sticky top-0 hidden lg:flex flex-col items-center py-3 z-30 text-white',
           SIDEBAR_GRADIENT,
         )}
       >
@@ -183,7 +196,7 @@ export function IconSidebar(): JSX.Element {
         <nav className="flex flex-col gap-1 flex-1 w-full items-center overflow-y-auto overflow-x-hidden py-1 min-h-0 scrollbar-thin">
           {groupedNav.map(({ group, items }) => (
             <div key={group} className="flex flex-col gap-1 items-center w-full pb-2">
-              {items.map(renderItem)}
+              {items.map((i) => renderItem(i, true))}
               <div className="my-1 h-px w-7 bg-white/10 last:hidden" />
             </div>
           ))}
@@ -193,17 +206,11 @@ export function IconSidebar(): JSX.Element {
           {has('settings.edit') && <OnboardingReminder collapsed />}
         </div>
       </aside>
-    );
-  }
+  );
 
-  // === EXPANDED (240px) ===
-  return (
-    <aside
-      className={cn(
-        'w-[240px] flex-shrink-0 h-full sticky top-0 flex flex-col z-30 text-white',
-        SIDEBAR_GRADIENT,
-      )}
-    >
+  // === EXPANDED (240px) — on small screens the same content is a drawer ===
+  const expanded = (drawer: boolean): JSX.Element => (
+    <>
       {/* Brand block */}
       <div className="h-14 px-4 flex items-center gap-2.5 border-b border-white/10 flex-shrink-0">
         <NavLink to="/overview" className="flex items-center gap-2.5 flex-1 min-w-0" aria-label="Qhub">
@@ -216,12 +223,12 @@ export function IconSidebar(): JSX.Element {
           </div>
         </NavLink>
         <button
-          onClick={toggleCollapsed}
-          title={t('طيّ السايدبار')}
-          aria-label={t('طيّ السايدبار')}
+          onClick={drawer ? () => setMobileNavOpen(false) : toggleCollapsed}
+          title={t(drawer ? 'إغلاق القائمة' : 'طيّ السايدبار')}
+          aria-label={t(drawer ? 'إغلاق القائمة' : 'طيّ السايدبار')}
           className="h-8 w-8 rounded-lg flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white transition-colors flex-shrink-0"
         >
-          <PanelRightClose className="h-4 w-4" />
+          {drawer ? <X className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
         </button>
       </div>
 
@@ -233,7 +240,7 @@ export function IconSidebar(): JSX.Element {
               {t(GROUP_LABELS[group])}
             </p>
             <div className="space-y-0.5">
-              {items.map(renderItem)}
+              {items.map((i) => renderItem(i))}
             </div>
           </div>
         ))}
@@ -243,6 +250,38 @@ export function IconSidebar(): JSX.Element {
       <div className="px-3 pb-3 empty:hidden">
         {has('settings.edit') && <OnboardingReminder />}
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {collapsed ? rail : (
+        <aside className={cn('w-[240px] flex-shrink-0 h-full sticky top-0 hidden lg:flex flex-col z-30 text-white', SIDEBAR_GRADIENT)}>
+          {expanded(false)}
+        </aside>
+      )}
+      <AnimatePresence>
+        {mobileNavOpen && (
+          <motion.div
+            className="lg:hidden fixed inset-0 z-[92] bg-black/50"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('القائمة')}
+              onClick={(e) => e.stopPropagation()}
+              className={cn('absolute inset-y-0 start-0 w-[270px] max-w-[85vw] flex flex-col text-white shadow-2xl', SIDEBAR_GRADIENT)}
+            >
+              {expanded(true)}
+            </aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

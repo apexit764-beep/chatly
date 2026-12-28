@@ -11,6 +11,8 @@ import { usePermission } from '@/hooks/usePermission';
 import { VoicePicker } from '@/components/numbers/voice';
 import { TargetPicker } from '@/components/numbers/ivrShared';
 import { IvrSimulator } from '@/components/numbers/IvrSimulator';
+import { SaveBar } from '@/components/numbers/SaveBar';
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { cn } from '@/utils/cn';
 import {
   AFTER_HOURS_TARGETS,
@@ -117,6 +119,8 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
   const backup = allAgents.find((a) => !a.isAi)?.id;
   const showToast = useUIStore((s) => s.showToast);
   const [f, setF] = useState<IvrMenu>(initial);
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  const { allow } = useUnsavedGuard(dirty);
   const set = (p: Partial<IvrMenu>): void => setF((x) => ({ ...x, ...p }));
   const owner = numbers.find((n) => n.id === numberId);
   const back = numberId ? `/numbers/${numberId}?tab=ivr` : '/numbers';
@@ -138,6 +142,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
       updateNumber(owner.id, { ivrMenuId: menu.id, ...(owner.route.kind === 'ivr' ? { route: { ...owner.route, menuId: menu.id } } : {}) });
     }
     showToast(isNew ? 'تم إنشاء القائمة' : 'تم حفظ القائمة', 'success');
+    allow();
     navigate(back);
   };
 
@@ -268,6 +273,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
             </label>
             <p className="text-[12px] text-muted-light dark:text-muted-dark">دقائق الرسالة تُحتسب كمكالمة واردة، ويُحفظ التسجيل 90 يومًا.</p>
           </Section>
+          {(dirty || !isNew) && <div className="sticky bottom-3 z-20"><SaveBar dirty={dirty} onSave={save} onReset={() => setF(initial)} label={isNew ? 'إنشاء القائمة' : 'حفظ'} /></div>}
         </div>
 
         <div className="lg:sticky lg:top-4 space-y-2">

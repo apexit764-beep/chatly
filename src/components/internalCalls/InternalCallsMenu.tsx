@@ -72,7 +72,7 @@ export function InternalCallsMenu(): JSX.Element {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute end-0 top-full mt-2 w-[360px] max-w-[92vw] bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card shadow-card-hover z-40 overflow-hidden">
+          <div className="absolute end-0 top-full mt-2 w-[360px] max-w-[92vw] max-sm:fixed max-sm:inset-x-3 max-sm:top-14 max-sm:mt-0 max-sm:w-auto max-sm:max-w-none bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card shadow-card-hover z-40 overflow-hidden">
             <div className="px-4 pt-3 pb-2 border-b border-border-light dark:border-border-dark">
               <p className="font-bold text-body">المكالمات الداخلية</p>
               <p className="text-[12px] text-muted-light dark:text-muted-dark">مكالمات صوتية مجانية مع زملائك من المتصفح.</p>

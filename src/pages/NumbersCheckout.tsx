@@ -10,8 +10,8 @@ import { cn } from '@/utils/cn';
 
 /** What is being paid for on the Paymob checkout — a number's first month, or a balance top-up. */
 export type NumbersOrder =
-  | { kind: 'buy'; usd: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
-  | { kind: 'pay'; usd: number; numberId: string; e164: string; /** A suspended number's missed renewal. */ renewal?: boolean }
+  | { kind: 'buy'; /** Everything charged now, the starting balance included. */ usd: number; balanceUsd?: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
+  | { kind: 'pay'; usd: number; balanceUsd?: number; numberId: string; e164: string; /** A suspended number's missed renewal. */ renewal?: boolean }
   | { kind: 'topup'; usd: number; numberId: string; e164: string };
 
 type Step = 'checkout' | 'processing' | 'success' | 'failed';
@@ -52,8 +52,8 @@ export default function NumbersCheckout(): JSX.Element {
       const digits = card.number.replace(/\s/g, '');
       if (usingNew && (digits.endsWith('0000') || digits === '4000000000000002')) return setStep('failed');
       const label = usingNew ? `بطاقة جديدة •••• ${digits.slice(-4)}` : saved ? cardLabel(saved) : 'بطاقة';
-      if (order.kind === 'buy') setBoughtId(buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record }).id ?? null);
-      if (order.kind === 'pay') activatePaid(order.numberId);
+      if (order.kind === 'buy') setBoughtId(buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record, balanceUsd: order.balanceUsd }).id ?? null);
+      if (order.kind === 'pay') activatePaid(order.numberId, order.balanceUsd);
       if (order.kind === 'topup') topUp(order.numberId, order.usd, `شحن رصيد — ${label}`);
       setStep('success');
     }, 1800);
@@ -142,8 +142,20 @@ export default function NumbersCheckout(): JSX.Element {
               {order.kind !== 'topup' && (
                 <div className="flex justify-between">
                   <span className="opacity-80">التجديد</span>
-                  <span className="font-semibold">شهريًا من بطاقتك</span>
+                  <span className="font-semibold">{order.balanceUsd ? 'الرسوم فقط، شهريًا من بطاقتك' : 'شهريًا من بطاقتك'}</span>
                 </div>
+              )}
+              {order.kind !== 'topup' && !!order.balanceUsd && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="opacity-80">رسوم الشهر الأول</span>
+                    <span className="font-semibold tabular-nums">{moneyExact(order.usd - order.balanceUsd)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="opacity-80">رصيد البداية (مرة واحدة)</span>
+                    <span className="font-semibold tabular-nums">{moneyExact(order.balanceUsd)}</span>
+                  </div>
+                </>
               )}
               <div className="flex justify-between border-t border-white/20 pt-2.5 text-body font-bold">
                 <span>الإجمالي</span>
