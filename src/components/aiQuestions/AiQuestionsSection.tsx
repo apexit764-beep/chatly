@@ -305,7 +305,15 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
       )}
     >
       <div className="flex items-start gap-2">
-        <p className="flex-1 min-w-0 text-small font-bold leading-relaxed">{q.text}</p>
+        <p className="flex-1 min-w-0 text-small font-bold leading-relaxed">
+          {q.text}
+          {q.count > 1 && (
+            <span className="ms-1.5 align-middle inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold whitespace-nowrap">
+              <Repeat className="h-2.5 w-2.5" />
+              {times(q.count)}
+            </span>
+          )}
+        </p>
         <span className={cn(
           'flex-shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full',
           pending ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-success/15 text-success',
@@ -313,23 +321,17 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
           {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
         </span>
       </div>
-      <div className="mt-1.5 flex items-center gap-3 flex-wrap text-[12px] text-muted-light dark:text-muted-dark">
-        {q.count > 1 && (
-          <span className="inline-flex items-center gap-1 font-semibold text-primary">
-            <Repeat className="h-3.5 w-3.5" />
-            {times(q.count)}
-          </span>
-        )}
+      <div className="mt-0.5 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[11px] text-muted-light dark:text-muted-dark">
         {channel && (
           <span className="inline-flex items-center gap-1">
-            <ChannelIcon type={channel.type} size={14} />
+            <ChannelIcon type={channel.type} size={11} plain />
             {channel.name}
           </span>
         )}
         <span>آخر سؤال {timeAgo(q.lastAskedAt)}</span>
         {conversationExists && (
           <button onClick={openConversation} className="inline-flex items-center gap-1 text-primary font-semibold hover:underline">
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink className="h-3 w-3" />
             عرض المحادثة
           </button>
         )}
