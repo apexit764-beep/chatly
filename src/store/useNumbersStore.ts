@@ -213,12 +213,12 @@ export const VOICE_AI = {
   availability: 'available' as VoiceAvailability,
   dialects: ['white', 'gulf', 'egyptian', 'levantine', 'msa'] as VoiceDialect[],
   voices: [
-    // «فيدا» (Veda, ElevenLabs) speaks every dialect: the default voice everywhere.
-    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'white', isDefault: true },
-    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'gulf', isDefault: true },
-    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'egyptian', isDefault: true },
-    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'levantine', isDefault: true },
-    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'msa', isDefault: true },
+    // «بلال» (Bilal A, ElevenLabs) speaks every dialect: the default voice everywhere.
+    { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'white', isDefault: true },
+    { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'gulf', isDefault: true },
+    { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'egyptian', isDefault: true },
+    { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'levantine', isDefault: true },
+    { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'msa', isDefault: true },
     { id: 'v_layla', name: 'ليلى', gender: 'female', dialect: 'gulf', isDefault: false },
     { id: 'v_fahad', name: 'فهد', gender: 'male', dialect: 'gulf', isDefault: false },
     { id: 'v_nour', name: 'نور', gender: 'female', dialect: 'egyptian', isDefault: false },
@@ -511,7 +511,7 @@ function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceA
       useKnowledgeBase: true,
       sources: [],
       dialect: 'white',
-      voice: 'v_veda',
+      voice: 'v_bilal',
       collect: ['caller_name', 'caller_phone', 'request_reason', 'urgency', 'preferred_callback_time', 'language_dialect'],
       transferOnRequest: true,
       transferUrgent: false,

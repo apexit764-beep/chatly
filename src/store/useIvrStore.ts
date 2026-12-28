@@ -5,7 +5,7 @@ import { VOICE_AI, validVoice } from '@/store/useNumbersStore';
 const STORAGE_KEY = 'qhub_ivr_v2';
 
 function seed(): IvrMenu[] {
-  const main = draftIvr(IVR_TEMPLATES[0], { dialect: 'white', voice: 'v_veda' });
+  const main = draftIvr(IVR_TEMPLATES[0], { dialect: 'white', voice: 'v_bilal' });
   const at = new Date(Date.now() - 20 * 86_400_000).toISOString();
   return [{ ...main, id: 'ivr_main', createdAt: at, updatedAt: at }];
 }
