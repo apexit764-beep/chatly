@@ -333,9 +333,13 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         )}
         <span className="whitespace-nowrap">آخر سؤال {timeAgo(q.lastAskedAt)}</span>
         {conversationExists && (
-          <button onClick={openConversation} className="ms-auto flex-shrink-0 inline-flex items-center gap-1 text-primary font-medium hover:underline">
-            عرض المحادثة
-            <ExternalLink className="h-3 w-3" />
+          <button
+            onClick={openConversation}
+            title="عرض المحادثة"
+            aria-label="عرض المحادثة"
+            className="ms-auto flex-shrink-0 h-6 w-6 rounded-md inline-flex items-center justify-center text-primary hover:bg-primary/10"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
