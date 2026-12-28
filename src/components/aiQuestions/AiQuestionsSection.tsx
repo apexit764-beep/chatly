@@ -304,35 +304,38 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         highlighted ? 'border-primary ring-2 ring-primary/25' : 'border-border-light dark:border-border-dark',
       )}
     >
+      {/* Row 1: question + how often it was asked, status at the end */}
       <div className="flex items-start gap-2">
-        <p className="flex-1 min-w-0 text-small font-bold leading-relaxed">
-          {q.text}
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+          <p className="text-small font-bold leading-6">{q.text}</p>
           {q.count > 1 && (
-            <span className="ms-1.5 align-middle inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold whitespace-nowrap">
+            <span className="inline-flex items-center gap-0.5 h-[18px] px-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold whitespace-nowrap">
               <Repeat className="h-2.5 w-2.5" />
               {times(q.count)}
             </span>
           )}
-        </p>
+        </div>
         <span className={cn(
-          'flex-shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full',
+          'flex-shrink-0 h-6 inline-flex items-center text-[11px] font-bold px-2 rounded-full',
           pending ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-success/15 text-success',
         )}>
           {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
         </span>
       </div>
-      <div className="mt-0.5 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[11px] text-muted-light dark:text-muted-dark">
+      {/* Row 2: where and when, the conversation link at the far end */}
+      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-light dark:text-muted-dark">
         {channel && (
-          <span className="inline-flex items-center gap-1">
+          <>
             <ChannelIcon type={channel.type} size={11} plain />
-            {channel.name}
-          </span>
+            <span className="truncate">{channel.name}</span>
+            <span aria-hidden>·</span>
+          </>
         )}
-        <span>آخر سؤال {timeAgo(q.lastAskedAt)}</span>
+        <span className="whitespace-nowrap">آخر سؤال {timeAgo(q.lastAskedAt)}</span>
         {conversationExists && (
-          <button onClick={openConversation} className="inline-flex items-center gap-1 text-primary font-semibold hover:underline">
-            <ExternalLink className="h-3 w-3" />
+          <button onClick={openConversation} className="ms-auto flex-shrink-0 inline-flex items-center gap-1 text-primary font-medium hover:underline">
             عرض المحادثة
+            <ExternalLink className="h-3 w-3" />
           </button>
         )}
       </div>
