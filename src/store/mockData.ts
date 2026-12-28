@@ -687,11 +687,14 @@ export const campaignTemplates: CampaignTemplate[] = [
 export const notifications: Notification[] = [
   { id: 'n1', title: 'محادثة جديدة', body: 'منى الزدجالية بدأت محادثة جديدة', timestamp: nowMinus(8), read: false, type: 'conversation' },
   { id: 'n2', title: 'رسالة جديدة', body: 'أحمد الشعيلي: هل الشقة في الخوض ما زالت متاحة؟', timestamp: nowMinus(15), read: false, type: 'message' },
+  { id: 'n9', title: 'يتجدد رقم بعد 5 أيام', body: 'يتجدد \u2066+447700900318\u2069 في 2 يناير. سنخصم رسوم الشهر من بطاقتك قبل الموعد بيومين، فتأكد أنها صالحة وفيها رصيد كافٍ.', timestamp: nowMinus(30), read: false, type: 'system', link: '/numbers/num_gb1', audience: { permission: 'numbers.manage' } },
   { id: 'n3', title: 'حملة مكتملة', body: 'تم إرسال حملة "تجديد عقود المالكين" بنجاح', timestamp: nowMinus(60 * 2), read: true, type: 'campaign' },
   { id: 'n4', title: 'إسناد محادثة', body: 'تم إسناد محادثة جديدة إليك', timestamp: nowMinus(60 * 5), read: true, type: 'system' },
+  { id: 'n10', title: 'اعتُمدت المستندات', body: 'ادفع الشهر الأول لتفعيل \u2066+97145550127\u2069.', timestamp: nowMinus(60 * 20), read: false, type: 'system', link: '/numbers/num_ae1?pay=1', audience: { permission: 'numbers.manage' } },
+  { id: 'n8', title: 'تعذّر تجديد رقم', body: 'تعذّر خصم رسوم التجديد من بطاقتك لـ \u2066+4930555012345\u2069. نحاول مرة أخرى بعد 24 ساعة، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.', timestamp: nowMinus(60 * 12), read: false, type: 'system', link: '/numbers/num_de1', audience: { permission: 'numbers.manage' } },
   { id: 'n7', title: 'مكالمة فائتة', body: 'اتصل \u2066+447911123456\u2069 على الدعم — بريطانيا ولم يُرد عليه.', timestamp: nowMinus(60 * 24), read: false, type: 'system', link: '/numbers/num_gb1?tab=logs', audience: { permission: 'numbers.view' } },
   { id: 'n5', title: 'كسبت 4,500 نقطة', body: 'اشتركت شركة الريان في باقة الأعمال (سنوي) من خلال رابطك.', timestamp: nowMinus(60 * 24 * 2), read: false, type: 'system', link: '/referral' },
-  { id: 'n8', title: 'توقف رقم — فشل دفع الرسوم الشهرية', body: 'تعذّر الدفع من بطاقتك لرقم \u2066+4930555012345\u2069 (فرع برلين — ألمانيا). ادفع ليعود للعمل.', timestamp: nowMinus(60 * 24 * 3), read: false, type: 'system', link: '/numbers/num_de1', audience: { permission: 'numbers.manage' } },
+  { id: 'n11', title: 'انتهى إيجار رقم', body: 'تعذّر الدفع مرة أخرى، فانتهى إيجار \u2066+14165550190\u2069 وتوقف الرقم.', timestamp: nowMinus(60 * 24 * 3), read: true, type: 'system', link: '/numbers/num_ca1', audience: { permission: 'numbers.manage' } },
   { id: 'n6', title: 'كسبت 500 نقطة', body: 'اشترك متجر نور في باقة البداية (شهري) من خلال رابطك.', timestamp: nowMinus(60 * 24 * 7), read: false, type: 'system', link: '/referral' },
 ];
 

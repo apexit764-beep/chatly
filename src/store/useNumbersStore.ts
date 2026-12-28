@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { useDataStore } from '@/store/useDataStore';
 import { moneyExact } from '@/utils/aiBalance';
 import { ltr } from '@/utils/phoneText';
+import { usePaymentMethodsStore } from '@/store/usePaymentMethodsStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import type { PermissionKey } from '@/types';
 import { getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { CountryCode } from 'libphonenumber-js';
@@ -31,7 +33,19 @@ export type NumberType = 'local' | 'mobile' | 'tollfree';
 export type Capability = 'voice' | 'sms' | 'whatsapp';
 export type DocKey = 'cr' | 'address' | 'id';
 export type DocsStatus = 'none' | 'in_review' | 'approved' | 'rejected';
-export type NumberStatus = 'active' | 'pending_docs' | 'in_review' | 'pending_payment' | 'suspended';
+export type NumberStatus = 'active' | 'pending_docs' | 'in_review' | 'pending_payment' | 'payment_failed' | 'ended';
+
+/** The number works: calls, texts, settings. A failed renewal keeps it working until its renewal date. */
+export const isLive = (n: Pick<OwnedNumber, 'status'>): boolean => n.status === 'active' || n.status === 'payment_failed';
+
+/**
+ * Monthly rent, from the card only (never from the number's balance):
+ * - reminders 5 and 3 days before the renewal date;
+ * - the card is charged 48 hours before it, so Qhub pays the provider only with the client's money;
+ * - a declined or missing card is tried again 24 hours later; if that fails too the rent ends and the number stops
+ *   (released to the provider before it bills the next month).
+ */
+export const RENEWAL = { noticeDays: [5, 3], chargeHoursBefore: 48, retryAfterHours: 24 } as const;
 
 export const TYPE_LABEL: Record<NumberType, string> = { local: 'أرضي محلي', mobile: 'موبايل', tollfree: 'خدمة عملاء مجاني للمتصل (800)' };
 export const TYPE_HINT: Record<NumberType, string> = {
@@ -48,9 +62,10 @@ export const DOC_LABEL: Record<DocKey, string> = {
 export const STATUS_LABEL: Record<NumberStatus, string> = {
   active: 'مفعّل',
   pending_docs: 'بانتظار المستندات',
-  in_review: 'المستندات قيد المراجعة',
-  pending_payment: 'بانتظار الدفع',
-  suspended: 'موقوف',
+  in_review: 'بانتظار الاعتماد',
+  pending_payment: 'معتمد — بانتظار الدفع',
+  payment_failed: 'فشل الدفع',
+  ended: 'انتهى الإيجار',
 };
 
 /** What the admin offers for one number type in one country. */
@@ -344,6 +359,14 @@ export interface OwnedNumber {
   ivrMenuId?: string;
   /** This number's own voice-assistant settings — kept while the assistant is switched off. Unset = the defaults. */
   voiceAgent?: VoiceAgentSettings;
+  /** Renewal reminders already sent, as `${renewsAt}|${days}`. */
+  renewalNotices?: string[];
+  /** status 'payment_failed': when the card is tried again (24 h after the first try). */
+  retryAt?: string;
+  /** status 'ended': when the rent ended. */
+  endedAt?: string;
+  /** Demo only: this number's renewal charge is declined, whatever card is saved. */
+  demoDeclines?: boolean;
 }
 
 export interface CommLog {
@@ -435,10 +458,12 @@ interface NumbersState {
   /** Logs a finished outgoing call and charges it (per started minute). */
   logCall: (numberId: string, to: string, durationSec: number) => string | null;
   sendSms: (numberId: string, to: string, text: string) => string | null;
+  /** Rent cycle: reminders, the card charge 48 h before renewal, the retry 24 h later, then the end of the rent. */
+  runRenewals: () => void;
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v10';
+const STORAGE_KEY = 'qhub_numbers_v11';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -472,11 +497,16 @@ const SMS_SEED_LOGS: CommLog[] = [
 ];
 
 function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceAgent'> {
+  const gbRenews = iso(4.6);
   const numbers: OwnedNumber[] = [
     { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a2', menuId: 'ivr_main', departmentId: 'd1' }, ivrMenuId: 'ivr_main', autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20), balance: 0, autoRecharge: { on: true, amountUsd: 10 } },
-    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a3', departmentId: 'd2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: iso(18), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
-    // Demo: the card declined this number's renewal → suspended until the client pays it.
-    { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'suspended', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1', departmentId: 'd4' }, autoRenew: true, record: false, boughtAt: iso(-33), renewsAt: iso(-3), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
+    { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a3', departmentId: 'd2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: gbRenews, renewalNotices: [`${gbRenews}|5`], balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
+    // Demo: the renewal charge 48 h before the date was declined; the card is tried again in 12 hours.
+    { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'payment_failed', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1', departmentId: 'd4' }, autoRenew: true, record: false, boughtAt: iso(-28.5), renewsAt: iso(1.5), retryAt: iso(0.5), demoDeclines: true, renewalNotices: [], balance: 4.2, autoRecharge: { on: false, amountUsd: 10 } },
+    // Demo: documents approved — waiting for the first month's payment.
+    { id: 'num_ae1', e164: '+97145550127', country: 'AE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 9, status: 'pending_payment', label: 'دبي — الإمارات', route: { kind: 'agent', id: 'a1', departmentId: 'd1' }, autoRenew: true, record: false, boughtAt: iso(-3), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
+    // Demo: the retry failed too, so the rent ended and the number went back to the provider.
+    { id: 'num_ca1', e164: '+14165550190', country: 'CA', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 1.5, status: 'ended', label: 'تورونتو — كندا', route: { kind: 'agent', id: 'a1', departmentId: 'd2' }, autoRenew: true, record: false, boughtAt: iso(-62), renewsAt: iso(-2), endedAt: iso(-3), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
   ];
   const logs: CommLog[] = [
     { id: 'l1', at: iso(-0.1), numberId: 'num_us1', kind: 'call_in', peer: '+12125550188', durationSec: 214, costUsd: 0.072, status: 'completed', recording: { costUsd: 0.02 }, ivr: { menuId: 'ivr_main', path: '1 · المبيعات' } },
@@ -548,6 +578,15 @@ function load(): ReturnType<typeof seed> {
     /* seed */
   }
   return seed();
+}
+
+/** «28 ديسمبر» */
+const formatDateShort = (at: string): string => new Date(at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
+
+/** One more month from the current renewal date; reminders start over. */
+function renewed(n: OwnedNumber): OwnedNumber {
+  const from = n.renewsAt ? +new Date(n.renewsAt) : Date.now();
+  return { ...n, status: 'active', renewsAt: new Date(from + 30 * 86_400_000).toISOString(), retryAt: undefined, renewalNotices: [] };
 }
 
 function notify(permission: PermissionKey, title: string, body: string, link: string): void {
@@ -692,6 +731,13 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       return { id: n.id };
     },
     activatePaid: (id, balanceUsd) => {
+      const n0 = get().numbers.find((x) => x.id === id);
+      if (n0 && isLive(n0) && n0.renewsAt) {
+        // Paying a renewal by hand: the next month starts from the current renewal date.
+        set((s) => ({ numbers: s.numbers.map((n) => (n.id === id ? renewed(n) : n)) }));
+        save();
+        return;
+      }
       set((s) => ({ numbers: s.numbers.map((n) => (n.id === id ? { ...n, status: 'active', renewsAt: iso(30) } : n)) }));
       save();
       if (balanceUsd) get().topUp(id, balanceUsd, 'رصيد البداية — مع تفعيل الرقم');
@@ -721,6 +767,9 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
         set((s) => ({ docs: { ...s.docs, [country]: { ...s.docs[country], status: 'approved' } } }));
         activateCountry(country);
         save();
+        get().numbers.filter((n) => n.country === country && n.status === 'pending_payment').forEach((n) => {
+          notify('numbers.manage', 'اعتُمدت المستندات', `ادفع الشهر الأول لتفعيل ${ltr(n.e164)}.`, `/numbers/${n.id}?pay=1`);
+        });
       }, 6000);
     },
     update: (id, patch) => {
@@ -733,7 +782,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     },
     logCall: (numberId, to, durationSec) => {
       const n = get().numbers.find((x) => x.id === numberId);
-      if (!n || n.status !== 'active') return 'الرقم غير مفعّل';
+      if (!n || !isLive(n)) return 'الرقم غير مفعّل';
       const minutes = Math.max(1, Math.ceil(durationSec / 60));
       const callCost = r4(minutes * rateTo(to).callUsd);
       const rec = n.record ? r4(minutes * RECORDING.perMinUsd) : 0;
@@ -749,7 +798,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     },
     sendSms: (numberId, to, text) => {
       const n = get().numbers.find((x) => x.id === numberId);
-      if (!n || n.status !== 'active') return 'الرقم غير مفعّل';
+      if (!n || !isLive(n)) return 'الرقم غير مفعّل';
       if (!n.caps.includes('sms')) return 'هذا الرقم لا يدعم الرسائل';
       const parts = smsParts(text);
       const cost = r4(parts * rateTo(to).smsUsd);
@@ -758,6 +807,69 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       charge(numberId, cost, 'sms', `SMS إلى ${to}${parts > 1 ? ` — ${parts} أجزاء` : ''}`);
       save();
       return null;
+    },
+    runRenewals: () => {
+      // Demo: the job runs in the signed-in client's browser, so its notices reach them (the server runs it for real).
+      if (!useAuthStore.getState().isAuthenticated) return;
+      const now = Date.now();
+      const H = 3_600_000;
+      const card = usePaymentMethodsStore.getState().defaultCard();
+      const chargeOk = (n: OwnedNumber): boolean => !n.demoDeclines && !!card && cardChargeOk(card.expiry);
+      const fee = (n: OwnedNumber): string => moneyExact(n.monthlyUsd);
+      const link = (n: OwnedNumber): string => `/numbers/${n.id}`;
+      let changed = false;
+      const next = get().numbers.map((n0) => {
+        let n = n0;
+        if (n.status === 'active' && n.renewsAt) {
+          const left = +new Date(n.renewsAt) - now;
+          const date = formatDateShort(n.renewsAt);
+          // Reminders: 5 and 3 days before, only while the charge hasn't happened yet.
+          for (const d of RENEWAL.noticeDays) {
+            const key = `${n.renewsAt}|${d}`;
+            if (left <= d * 24 * H && left > RENEWAL.chargeHoursBefore * H && !(n.renewalNotices ?? []).includes(key)) {
+              notify(
+                'numbers.manage',
+                `يتجدد رقم بعد ${d === 5 ? '5' : '3'} أيام`,
+                n.autoRenew
+                  ? `يتجدد ${ltr(n.e164)} في ${date}. سنخصم ${fee(n)} من بطاقتك قبل الموعد بيومين، فتأكد أنها صالحة وفيها رصيد كافٍ.`
+                  : `ينتهي إيجار ${ltr(n.e164)} في ${date} والتجديد التلقائي متوقف. جدّده قبل الموعد حتى لا يتوقف الرقم.`,
+                link(n),
+              );
+              n = { ...n, renewalNotices: [...(n.renewalNotices ?? []), key] };
+              changed = true;
+            }
+          }
+          if (n.autoRenew && left <= RENEWAL.chargeHoursBefore * H) {
+            changed = true;
+            if (chargeOk(n)) {
+              notify('numbers.manage', 'تم تجديد رقم', `خصمنا ${fee(n)} من بطاقتك، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
+              n = renewed(n);
+            } else {
+              notify('numbers.manage', 'تعذّر تجديد رقم', `تعذّر خصم ${fee(n)} من بطاقتك لتجديد ${ltr(n.e164)}. نحاول مرة أخرى بعد 24 ساعة، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`, link(n));
+              n = { ...n, status: 'payment_failed', retryAt: new Date(now + RENEWAL.retryAfterHours * H).toISOString() };
+            }
+          } else if (!n.autoRenew && left <= (RENEWAL.chargeHoursBefore - RENEWAL.retryAfterHours) * H) {
+            // Manual renewal not paid by the last day: the rent ends before the provider bills the next month.
+            notify('numbers.manage', 'انتهى إيجار رقم', `لم يُجدَّد ${ltr(n.e164)}، فانتهى إيجاره وتوقف الرقم.`, link(n));
+            n = { ...n, status: 'ended', endedAt: iso() };
+            changed = true;
+          }
+        } else if (n.status === 'payment_failed' && n.retryAt && +new Date(n.retryAt) <= now) {
+          changed = true;
+          if (chargeOk(n)) {
+            notify('numbers.manage', 'تم تجديد رقم', `نجح الخصم في المحاولة الثانية، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
+            n = renewed(n);
+          } else {
+            notify('numbers.manage', 'انتهى إيجار رقم', `تعذّر الدفع مرة أخرى، فانتهى إيجار ${ltr(n.e164)} وتوقف الرقم.`, link(n));
+            n = { ...n, status: 'ended', endedAt: iso(), retryAt: undefined };
+          }
+        }
+        return n;
+      });
+      if (changed) {
+        set({ numbers: next });
+        save();
+      }
     },
     reset: () => {
       set(seed());
@@ -799,4 +911,13 @@ export function cardChargeOk(expiry: string): boolean {
   const [mm, yy] = expiry.split('/').map(Number);
   if (!mm || !yy) return false;
   return new Date(2000 + yy, mm, 1).getTime() > Date.now();
+}
+
+// The rent cycle runs when the app opens and every minute after (the server runs it as a scheduled job).
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => useNumbersStore.getState().runRenewals(), 1500);
+  useAuthStore.subscribe((st, prev) => {
+    if (st.isAuthenticated && !prev.isAuthenticated) window.setTimeout(() => useNumbersStore.getState().runRenewals(), 1500);
+  });
+  window.setInterval(() => useNumbersStore.getState().runRenewals(), 60_000);
 }

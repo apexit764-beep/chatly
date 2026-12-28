@@ -60,6 +60,8 @@ import {
   minMinuteUsd,
   isLowBalance,
   STATUS_LABEL,
+  RENEWAL,
+  isLive,
   TYPE_HINT,
   TYPE_LABEL,
   cardChargeOk,
@@ -152,7 +154,8 @@ const STATUS_TONE: Record<NumberStatus, string> = {
   pending_docs: 'bg-warning/15 text-amber-700 dark:bg-warning/20 dark:text-amber-300',
   in_review: CHIP_BLUE,
   pending_payment: 'bg-warning/15 text-amber-700 dark:bg-warning/20 dark:text-amber-300',
-  suspended: 'bg-danger/10 text-red-700 dark:bg-danger/25 dark:text-red-300',
+  payment_failed: 'bg-danger/10 text-red-700 dark:bg-danger/25 dark:text-red-300',
+  ended: 'bg-border-light text-muted-light dark:bg-border-dark dark:text-muted-dark',
 };
 
 /** «الأرقام والاتصالات» — the client's numbers; each one opens its own page (settings, balance, calls). */
@@ -297,7 +300,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   }, [logs]);
   const missedOf = (id: string): number => missed.get(id) ?? 0;
   const missedTotal = numbers.reduce((t, n) => t + missedOf(n.id), 0);
-  const needsAction = (n: OwnedNumber): boolean => ['suspended', 'pending_docs', 'pending_payment'].includes(n.status) || (n.status === 'active' && isLowBalance(n));
+  const needsAction = (n: OwnedNumber): boolean => ['payment_failed', 'pending_docs', 'pending_payment'].includes(n.status) || (isLive(n) && isLowBalance(n));
   const actionCount = numbers.filter(needsAction).length;
   if (numbers.length === 0) {
     return (
@@ -354,8 +357,8 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
         <tbody className="divide-y divide-border-light dark:divide-border-dark">
           {list.map((n) => {
             const c = countryOf(n.country);
-            const low = n.status === 'active' && n.balance < minMinuteUsd();
-            const lowSoon = n.status === 'active' && isLowBalance(n);
+            const low = isLive(n) && n.balance < minMinuteUsd();
+            const lowSoon = isLive(n) && isLowBalance(n);
             return (
               <tr key={n.id} onClick={() => navigate(`/numbers/${n.id}`)} className="cursor-pointer hover:bg-primary/[0.04] transition-colors">
                 <td className="px-3 py-3">
@@ -367,7 +370,12 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                         <CopyNumber e164={n.e164} className="hidden sm:inline-flex h-7 w-7" />
                       </span>
                       <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[14rem]">{n.label}</span>
-                      <span className="md:hidden inline-block mt-1"><StatusBadge status={n.status} /></span>
+                      <span className="md:hidden flex items-center gap-2 mt-1">
+                        <StatusBadge status={n.status} />
+                        {canManage && n.status === 'pending_payment' && (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/numbers/${n.id}?pay=1`); }} className="text-[12px] font-bold text-primary hover:underline">ادفع</button>
+                        )}
+                      </span>
                       {missedOf(n.id) > 0 && (
                         <Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 text-[12px] font-semibold text-danger hover:underline mt-0.5"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id) === 1 ? 'مكالمة فائتة' : missedOf(n.id) === 2 ? 'مكالمتان فائتتان' : `فائتة: ${missedOf(n.id)}`}</Link>
                       )}
@@ -375,7 +383,14 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                   </span>
                 </td>
                 <td className="hidden md:table-cell px-3 py-3 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
-                <td className="hidden md:table-cell px-3 py-3"><StatusBadge status={n.status} /></td>
+                <td className="hidden md:table-cell px-3 py-3">
+                  <span className="flex flex-col items-start gap-1">
+                    <StatusBadge status={n.status} />
+                    {canManage && n.status === 'pending_payment' && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/numbers/${n.id}?pay=1`); }} className="text-[12px] font-bold text-primary hover:underline">ادفع</button>
+                    )}
+                  </span>
+                </td>
                 <td className="hidden md:table-cell px-3 py-3 max-w-[16rem]">
                   <span className="inline-flex items-center gap-1.5">
                     {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600 flex-shrink-0" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600 flex-shrink-0" /> : <Phone className="h-4 w-4 text-primary flex-shrink-0" />}
@@ -389,8 +404,8 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                     <button type="button" onClick={(e) => { e.stopPropagation(); openTopUp(n.id); }} className="text-[12px] font-bold text-primary hover:underline">اشحن الآن</button>
                   )}
                 </td>
-                <td className={cn('hidden md:table-cell px-3 py-3 whitespace-nowrap', n.status === 'suspended' && 'text-danger')}>
-                  {!n.renewsAt ? '—' : n.status === 'suspended' ? (
+                <td className={cn('hidden md:table-cell px-3 py-3 whitespace-nowrap', n.status === 'payment_failed' && 'text-danger')}>
+                  {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : !n.renewsAt ? '—' : n.status === 'payment_failed' ? (
                     <span className="flex flex-col items-start gap-0.5">
                       <span className="font-semibold">فشل الدفع</span>
                       {canManage && (
@@ -399,7 +414,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                           onClick={(e) => {
                             // the row opens the number; this link goes straight to paying its monthly fee
                             e.stopPropagation();
-                            navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } });
+                            navigate(`/numbers/${n.id}?pay=1`);
                           }}
                           className="text-[12px] font-bold text-primary hover:underline"
                         >
@@ -411,7 +426,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 </td>
                 <td className="ps-0 pe-2 sm:px-3 py-3" onClick={(e) => e.stopPropagation()}>
                   <span className="flex flex-col sm:flex-row items-center justify-end gap-2">
-                    {canUse && <IconAction label={n.status !== 'active' ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={n.status !== 'active' || !n.caps.includes('voice')} onClick={() => setPhoneFor(n.id)}><Phone className="h-4 w-4" /></IconAction>}
+                    {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => setPhoneFor(n.id)}><Phone className="h-4 w-4" /></IconAction>}
                     {canManage && <IconAction label="شحن الرصيد" onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
                     <Link to={`/numbers/${n.id}`} className="hidden md:inline-flex text-small font-semibold text-primary items-center gap-1 whitespace-nowrap ps-1">إدارة <ArrowLeft className="h-3.5 w-3.5" /></Link>
                   </span>
@@ -836,11 +851,11 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
     // Answered by the default department's agent until changed in the number's settings.
     const route = routeFor(defaultAnswer(), voice);
     onClose();
-    // Documents first: the number is reserved free and paid for once they're approved.
+    // Documents first: nothing is bought or charged until they're approved and the first month is paid.
     if (needsDocs) {
       const res = buy(c.code, offer.type, pick.e164, { paid: false, route, record });
-      if (res.error || !res.id) return showToast(res.error ?? 'تعذّر الحجز', 'error');
-      showToast('تم حجز الرقم — ارفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل', 'success');
+      if (res.error || !res.id) return showToast(res.error ?? 'تعذّر إضافة الرقم', 'error');
+      showToast(docState === 'in_review' ? 'أُضيف الرقم بانتظار اعتماد مستنداتك' : 'أُضيف الرقم — ارفع المستندات لاعتماده', 'success');
       return onBought(res.id, docState !== 'in_review');
     }
     pay(
@@ -862,7 +877,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
-          <Button className="text-white" onClick={doBuy}>{needsDocs ? 'احجز الرقم' : `ادفع ${moneyExact(total)}`}</Button>
+          <Button className="text-white" onClick={doBuy}>{needsDocs ? (docState === 'in_review' ? 'متابعة' : 'متابعة لرفع المستندات') : `ادفع ${moneyExact(total)}`}</Button>
         </>
       }
     >
@@ -881,8 +896,8 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
                 {docState === 'approved'
                   ? `مستنداتك لـ${c.nameAr} معتمدة — الرقم يتفعّل فور الدفع.`
                   : docState === 'in_review'
-                    ? `مستنداتك لـ${c.nameAr} قيد المراجعة — تدفع الشهر الأول بعد الموافقة.`
-                    : `تطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لن يُخصم شيء الآن — تحجز الرقم وترفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل.`}
+                    ? `مستنداتك لـ${c.nameAr} قيد المراجعة — تدفع الشهر الأول بعد اعتمادها.`
+                    : `تطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لن يُخصم شيء الآن: ترفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل الرقم.`}
               </span>
             </div>
           )}
@@ -1008,7 +1023,7 @@ function NumberSettingsForm({ n, onDirty, onReleased, onTry }: { n: OwnedNumber;
         <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3 cursor-pointer">
           <span>
             <span className="block text-body font-semibold">تجديد تلقائي</span>
-            <span className="block text-[12px] text-muted-light dark:text-muted-dark">يُدفع {moneyExact(n.monthlyUsd)} من بطاقتك كل شهر</span>
+            <span className="block text-[12px] text-muted-light dark:text-muted-dark">يُخصم {moneyExact(n.monthlyUsd)} من بطاقتك قبل موعد التجديد بـ {RENEWAL.chargeHoursBefore} ساعة. إن تعذّر الخصم نعيد المحاولة بعد {RENEWAL.retryAfterHours} ساعة، ثم ينتهي الإيجار ويتوقف الرقم.</span>
           </span>
           <Switch label="تجديد تلقائي" checked={autoRenew} onChange={setAutoRenew} />
         </label>
@@ -1036,7 +1051,7 @@ function Dialer({
   initialMode?: 'call' | 'sms';
   onClose: () => void;
 }): JSX.Element {
-  const fromNum = useNumbersStore((s) => s.numbers.find((n) => n.id === numberId && n.status === 'active'));
+  const fromNum = useNumbersStore((s) => s.numbers.find((n) => n.id === numberId && isLive(n)));
   const balance = fromNum?.balance ?? 0;
   const setBalanceAlert = useNumbersStore((s) => s.setBalanceAlert);
   const logCall = useNumbersStore((s) => s.logCall);
@@ -1220,7 +1235,7 @@ function PhoneModal({ numberId, initialTo, onClose }: { numberId: string; initia
 
   const call = (): void => {
     if (!valid || !fromNum) return;
-    if (fromNum.status !== 'active') return showToast('الرقم غير مفعّل', 'error');
+    if (!isLive(fromNum)) return showToast('الرقم غير مفعّل', 'error');
     if (balance < rate.callUsd) return setBalanceAlert({ numberId: fromNum.id, kind: 'call_blocked' });
     setPhase('ringing');
     setSecs(0);
@@ -1455,7 +1470,7 @@ function AutoTopUpModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; o
     setOn(true);
     setAmount(n.autoRecharge.amountUsd);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chargeNow = on && n.status === 'active' && n.balance < minMinuteUsd();
+  const chargeNow = on && isLive(n) && n.balance < minMinuteUsd();
   const save = (): void => {
     setAuto(n.id, { on, amountUsd: amount });
     if (chargeNow && card) topUp(n.id, amount, `شحن تلقائي — ${cardLabel(card)}`);
@@ -1601,7 +1616,7 @@ function SmsThread({ numberId, peer, canUse, onClose }: { numberId: string; peer
   );
   // Braces matter: newer browsers return a promise from scrollIntoView, which React would take for a cleanup.
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [list.length]);
-  const canSend = canUse && own?.status === 'active' && own.caps.includes('sms');
+  const canSend = canUse && (!!own && isLive(own)) && own.caps.includes('sms');
   const parts = smsParts(text);
   const send = (): void => {
     const err = sendSms(numberId, peer, text);
@@ -1640,7 +1655,7 @@ function SmsThread({ numberId, peer, canUse, onClose }: { numberId: string; peer
             </div>
           </div>
         ) : (
-          <p className="text-[12px] text-muted-light dark:text-muted-dark">{!canUse ? 'ليس لديك صلاحية لإرسال الرسائل.' : own?.status !== 'active' ? 'الرقم غير مفعّل، فلا يمكن الرد الآن.' : 'هذا الرقم لا يدعم الرسائل.'}</p>
+          <p className="text-[12px] text-muted-light dark:text-muted-dark">{!canUse ? 'ليس لديك صلاحية لإرسال الرسائل.' : !(own && isLive(own)) ? 'الرقم غير مفعّل، فلا يمكن الرد الآن.' : 'هذا الرقم لا يدعم الرسائل.'}</p>
         )}
       </div>
     </Modal>
@@ -1653,7 +1668,7 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
   const own = useNumbersStore((s) => s.numbers.find((n) => n.id === numberId));
   const logs = useMemo(() => allLogs.filter((l) => l.numberId === numberId).sort((a, b) => b.at.localeCompare(a.at)), [allLogs, numberId]);
   const sms = !!own?.caps.includes('sms');
-  const live = own?.status === 'active';
+  const live = (!!own && isLive(own));
   const departments = useDataStore((s) => s.departments);
   const [details, setDetails] = useState<string | null>(null);
   const [vm, setVm] = useState<CommLog | null>(null);
@@ -2454,10 +2469,15 @@ export function NumberDetailPage(): JSX.Element {
   const navigate = useNavigate();
   const menus = useIvrStore((s) => s.menus);
   const routeLabel = useRouteLabel();
+  const pay = usePay();
+  const activatePaid = useNumbersStore((s) => s.activatePaid);
   const [params, setParams] = useSearchParams();
   // The tab lives in the address, so a refresh or a notification's link lands on it.
   const asked = params.get('tab');
-  const tab: DetailTab = asked === 'logs' || asked === 'tx' || asked === 'ivr' || asked === 'ai' ? asked : canManage ? 'settings' : 'logs';
+  // Settings, voice menu and assistant open only once the number works; an ended number keeps its history.
+  const liveNow = !!n && isLive(n);
+  const asked0: DetailTab = asked === 'logs' || asked === 'tx' || asked === 'ivr' || asked === 'ai' ? asked : canManage ? 'settings' : 'logs';
+  const tab: DetailTab = liveNow || asked0 === 'logs' || asked0 === 'tx' ? asked0 : 'logs';
   const [dirty, setDirty] = useState(false);
   const { leave, allow } = useUnsavedGuard(dirty);
   // On a phone the tab strip scrolls: keep the open tab in view.
@@ -2477,7 +2497,7 @@ export function NumberDetailPage(): JSX.Element {
   const [logFilter, setLogFilter] = useState<LogFilter>(() => LOG_FILTERS.find(([k]) => k === params.get('filter'))?.[0] ?? 'all');
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
-  const [activateOpen, setActivateOpen] = useState(false);
+  const [activateOpen, setActivateOpen] = useState(() => params.get('pay') === '1' && n?.status === 'pending_payment' && canManage);
   const [docsFor, setDocsFor] = useState<string | null>(() => (params.get('docs') && n?.status === 'pending_docs' && canManage ? n.country : null));
   const [dial, setDial] = useState(false);
   const [phone, setPhone] = useState<{ open: boolean; to?: string }>({ open: false });
@@ -2486,9 +2506,9 @@ export function NumberDetailPage(): JSX.Element {
   const topupLink = params.get('topup');
   useEffect(() => {
     if (topupLink && canManage) (topupLink === 'auto' ? setAutoOpen : setTopUpOpen)(true);
-    if (!topupLink && !params.get('docs') && !params.get('filter')) return;
+    if (!topupLink && !params.get('docs') && !params.get('filter') && !params.get('pay')) return;
     const next = new URLSearchParams(params);
-    ['topup', 'docs', 'filter'].forEach((k) => next.delete(k));
+    ['topup', 'docs', 'filter', 'pay'].forEach((k) => next.delete(k));
     setParams(next, { replace: true });
   }, [topupLink]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2504,7 +2524,9 @@ export function NumberDetailPage(): JSX.Element {
   }
 
   const c = countryOf(n.country);
-  const active = n.status === 'active';
+  const active = isLive(n);
+  const pending = n.status === 'pending_docs' || n.status === 'in_review' || n.status === 'pending_payment';
+  const ended = n.status === 'ended';
   const sms = n.caps.includes('sms');
   const low = n.balance < minMinuteUsd();
   const lowSoon = isLowBalance(n);
@@ -2514,18 +2536,21 @@ export function NumberDetailPage(): JSX.Element {
   const leftPct = charged > 0 ? Math.max(0, Math.min(100, Math.round((n.balance / charged) * 100))) : 0;
   const menu = n.route.kind === 'ivr' ? menus.find((m) => m.id === n.route.menuId && m.active) : undefined;
   const voiceCap = n.caps.includes('voice');
-  const tabs: [DetailTab, string, boolean?][] = [
+  const tabs: [DetailTab, string, boolean?][] = pending ? [] : ended ? [['logs', 'المكالمات والرسائل'], ['tx', 'حركات الرصيد']] : [
     ...(canManage ? [['settings', 'الإعدادات'] as [DetailTab, string]] : []),
     ...(voiceCap ? [['ivr', 'الرد الآلي (IVR)', n.route.kind === 'ivr'] as [DetailTab, string, boolean], ['ai', 'المساعد الصوتي', n.route.kind === 'ai'] as [DetailTab, string, boolean]] : []),
     ['logs', 'المكالمات والرسائل'],
     ['tx', 'حركات الرصيد'],
   ];
 
-  const suspended = n.status === 'suspended';
-  const feeDue = suspended || n.status === 'pending_payment';
-  const payFee = (): void => {
-    if (suspended) navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } });
-    else setActivateOpen(true);
+  const failed = n.status === 'payment_failed';
+  const H = 3_600_000;
+  const renewLeft = n.renewsAt ? +new Date(n.renewsAt) - Date.now() : Infinity;
+  // Manual renewal: open in the last 5 days before the date; with auto-renew on it's the card charge 48 h before.
+  const canRenewNow = active && !failed && !n.autoRenew && renewLeft <= RENEWAL.noticeDays[0] * 24 * H;
+  const chargeAt = n.renewsAt ? new Date(+new Date(n.renewsAt) - RENEWAL.chargeHoursBefore * H).toISOString() : undefined;
+  const payRenewal = (): void => {
+    pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, () => activatePaid(n.id), `تم تجديد ${ltr(n.e164)} لشهر آخر`);
   };
 
   const balanceCard = (
@@ -2567,22 +2592,30 @@ export function NumberDetailPage(): JSX.Element {
 
   // Everything about the monthly fee is in this one card: the amount, its state, and the way to pay when it is due.
   const feeCard = (
-    <Card className={cn('p-5', suspended && '!border-danger/40')}>
+    <Card className={cn('p-5', failed && '!border-danger/40')}>
       <div className="flex items-center justify-between gap-2">
-        <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', suspended ? 'text-danger' : 'text-primary')} /> الرسوم الشهرية</p>
-        {suspended && <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-danger/10 text-danger">فشل الدفع</span>}
+        <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', failed ? 'text-danger' : 'text-primary')} /> الرسوم الشهرية</p>
+        {failed && <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-danger/10 text-danger">فشل الدفع</span>}
       </div>
-      <p className="text-h2 font-extrabold tabular-nums mt-3">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
+      <p className={cn('text-h2 font-extrabold tabular-nums mt-3', ended && 'text-muted-light dark:text-muted-dark')}>{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
       <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">
-        {suspended
-          ? `تعذّر الدفع من بطاقتك${n.renewsAt ? ` في ${formatDate(n.renewsAt)}` : ''}، والرقم متوقف حتى تدفع.`
-          : n.status === 'pending_payment'
-            ? 'اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم.'
-            : !n.renewsAt ? 'تبدأ بعد التفعيل · من بطاقتك' : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} · من بطاقتك`}
+        {ended
+          ? `انتهى الإيجار${n.endedAt ? ` في ${formatDate(n.endedAt)}` : ''} لتعذّر الدفع.`
+          : failed
+            ? `تعذّر الخصم من بطاقتك. المحاولة التالية ${n.retryAt ? `${formatDate(n.retryAt)} ${formatTime(n.retryAt)}` : 'بعد 24 ساعة'}.`
+            : n.status === 'pending_payment'
+              ? 'اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم.'
+              : pending
+                ? 'تُدفع بعد اعتماد المستندات · من بطاقتك'
+                : !n.renewsAt
+                  ? 'من بطاقتك'
+                  : n.autoRenew
+                    ? `يتجدد ${formatDate(n.renewsAt)} · يُخصم من بطاقتك ${chargeAt ? formatDate(chargeAt) : ''}`
+                    : `ينتهي ${formatDate(n.renewsAt)} · التجديد التلقائي متوقف`}
       </p>
-      {feeDue && canManage && (
-        <Button className="w-full text-white mt-4" onClick={payFee}>{suspended ? 'ادفع وأعد التفعيل' : 'ادفع وفعّل الرقم'}</Button>
-      )}
+      {canManage && failed && <Button className="w-full text-white mt-4" onClick={payRenewal}>ادفع الآن</Button>}
+      {canManage && canRenewNow && <Button className="w-full text-white mt-4" onClick={payRenewal}>جدّد الآن — {moneyExact(n.monthlyUsd)}</Button>}
+      {canManage && n.status === 'pending_payment' && <Button className="w-full text-white mt-4" onClick={() => setActivateOpen(true)}>ادفع وفعّل الرقم</Button>}
     </Card>
   );
 
@@ -2632,21 +2665,36 @@ export function NumberDetailPage(): JSX.Element {
             </div>
 
             {n.status === 'pending_docs' && (
-              <Notice tone="warning" text={`الرقم محجوز. ارفع مستندات ${c?.nameAr ?? ''}، وبعد اعتمادها تدفع الشهر الأول ويتفعّل.`}>
+              <Notice tone="warning" text={`ارفع مستندات ${c?.nameAr ?? ''} لاعتماد الرقم. بعد اعتمادها تدفع الشهر الأول ويتفعّل، وقبلها لا يمكن ضبط إعدادات الرقم.`}>
                 {canManage && <Button size="sm" className="text-white" onClick={() => setDocsFor(n.country)}><FileUp className="h-4 w-4" /> ارفع المستندات</Button>}
               </Notice>
             )}
-            {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة. بعد موافقة الجهة المختصة تدفع الشهر الأول ويتفعّل الرقم." />}
+            {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة (من يوم إلى 3 أيام عمل). بعد اعتمادها تدفع الشهر الأول ويتفعّل الرقم، وقبلها لا يمكن ضبط إعداداته." />}
+            {n.status === 'pending_payment' && (
+              <Notice tone="info" text="اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم وتضبط إعداداته.">
+                {canManage && <Button size="sm" className="text-white" onClick={() => setActivateOpen(true)}>ادفع</Button>}
+              </Notice>
+            )}
+            {failed && (
+              <Notice tone="danger" text={`تعذّر خصم رسوم التجديد من بطاقتك. نعيد المحاولة${n.retryAt ? ` ${`${formatDate(n.retryAt)} ${formatTime(n.retryAt)}`}` : ' بعد 24 ساعة'}، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`}>
+                {canManage && <Button size="sm" className="text-white" onClick={payRenewal}>ادفع الآن</Button>}
+              </Notice>
+            )}
+            {ended && (
+              <Notice tone="danger" text="انتهى إيجار هذا الرقم لتعذّر الدفع، وأُعيد إلى المزوّد. سجل مكالماته وحركات رصيده باقية هنا.">
+                {canManage && <Button size="sm" variant="secondary" onClick={() => navigate('/numbers?tab=buy')}>شراء رقم</Button>}
+              </Notice>
+            )}
           </Card>
         </div>
 
         <aside className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-start xl:col-start-2 xl:row-start-1 xl:row-span-2">
-          {balanceCard}
+          {!pending && balanceCard}
           {feeCard}
           <InternalCallsCard />
         </aside>
 
-        <div className="min-w-0">
+        {tabs.length > 0 && <div className="min-w-0">
           <Card>
             <div className="px-5 pt-5 pb-3">
               <div ref={strip} role="tablist" aria-label="أقسام الرقم" className="inline-flex max-w-full overflow-x-auto scrollbar-thin p-1 rounded-full bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark">
@@ -2673,7 +2721,7 @@ export function NumberDetailPage(): JSX.Element {
               {tab === 'tx' && <TxList numberId={n.id} />}
             </div>
           </Card>
-        </div>
+        </div>}
       </div>
 
       <TopUpModal numberId={n.id} open={topUpOpen} onClose={() => setTopUpOpen(false)} />
