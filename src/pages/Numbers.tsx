@@ -2215,9 +2215,6 @@ export function NumberDetailPage(): JSX.Element {
   const active = n.status === 'active';
   const sms = n.caps.includes('sms');
   const low = n.balance < minMinuteUsd();
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
-  const monthTx = allTx.filter((t) => t.numberId === n.id && (t.kind === 'call' || t.kind === 'sms') && Date.parse(t.at) >= monthStart);
-  const usage = -monthTx.reduce((a, t) => a + t.usd, 0);
   const numTx = allTx.filter((t) => t.numberId === n.id);
   const charged = numTx.filter((t) => t.kind === 'topup').reduce((a, t) => a + t.usd, 0);
   const spent = -numTx.filter((t) => t.kind === 'call' || t.kind === 'sms').reduce((a, t) => a + t.usd, 0);
@@ -2254,7 +2251,7 @@ export function NumberDetailPage(): JSX.Element {
         <div className={cn('h-full rounded-full', low ? 'bg-danger' : 'bg-success')} style={{ width: `${leftPct}%` }} />
       </div>
       <dl className="mt-4 space-y-2 text-small">
-        {[['إجمالي الشحن', charged], ['المستهلك', spent], ['استهلاك هذا الشهر', usage]].map(([k, usd]) => (
+        {[['إجمالي الشحن', charged], ['المستهلك', spent]].map(([k, usd]) => (
           <div key={k} className="flex justify-between gap-2">
             <dt className="text-muted-light dark:text-muted-dark">{k}</dt>
             <dd className="tabular-nums font-semibold">{moneyExact(Number(usd))}</dd>
@@ -2262,7 +2259,7 @@ export function NumberDetailPage(): JSX.Element {
         ))}
       </dl>
       <p className={cn('text-[11.5px] mt-3 pt-3 border-t border-border-light dark:border-border-dark', low ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-        {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `شحن تلقائي ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}
+        {low ? 'الرصيد لا يكفي لدقيقة واحدة' : n.autoRecharge.on ? `عند نفاد الرصيد نشحن ${moneyExact(n.autoRecharge.amountUsd)} تلقائيًا من بطاقتك` : 'الشحن التلقائي غير مفعّل'}
       </p>
     </Card>
   );
