@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
 import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { Button, ChannelIcon, Modal, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
@@ -29,43 +30,95 @@ function times(n: number): string {
 }
 
 /**
- * «أسئلة تحتاج إجابة» for one connected account: what the assistant could not
- * answer, waiting for a staff member's answer, which the assistant then sends
- * and keeps for next time.
+ * «أسئلة تحتاج إجابة» in the top bar, for staff whose role holds the permission: an icon with the count
+ * of questions waiting on their accounts. It opens a pop-up with the accounts as chips (each with its
+ * own count) and the list of the chosen account. A question notification (link `?aiq=<id>` on any page)
+ * opens it straight away on that question's account with the card highlighted.
  */
-/**
- * «أسئلة تحتاج إجابة» as a button (with the pending count) that opens the list in a
- * pop-up. The question notification opens it straight away with its card highlighted.
- */
-export function AiQuestionsButton({ channelId, highlightId }: { channelId: string; highlightId?: string | null }): JSX.Element {
+export function AiQuestionsHeaderButton(): JSX.Element | null {
+  const access = useAiQuestionsAccess();
   const questions = useAiQuestionsStore((s) => s.questions);
-  const channelName = useDataStore((s) => s.channels.find((c) => c.id === channelId)?.name ?? '');
-  const pending = questions.filter((q) => q.channelId === channelId && q.status === 'pending').length;
-  const linked = !!highlightId && questions.some((q) => q.id === highlightId && q.channelId === channelId);
-  const [open, setOpen] = useState(linked);
-  useEffect(() => { if (linked) setOpen(true); }, [linked, highlightId]);
+  const channels = useDataStore((s) => s.channels);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [channelId, setChannelId] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  const accounts = useMemo(() => channels.filter((c) => access.channelIds.includes(c.id)), [channels, access.channelIds]);
+  const firstWithPending = accounts.find((c) => access.pendingOn(c.id) > 0)?.id ?? accounts[0]?.id ?? null;
+
+  // A notification link: open on the question's account and mark its card, then drop the parameter.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const id = params.get('aiq');
+    if (!id) return;
+    const q = questions.find((x) => x.id === id);
+    if (q && access.channelIds.includes(q.channelId)) {
+      setChannelId(q.channelId);
+      setHighlightId(id);
+      setOpen(true);
+    }
+    params.delete('aiq');
+    const rest = params.toString();
+    navigate({ pathname: location.pathname, search: rest ? `?${rest}` : '' }, { replace: true });
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!access.allowed || accounts.length === 0) return null;
+  const current = channelId && accounts.some((c) => c.id === channelId) ? channelId : firstWithPending;
+  const pending = access.pending;
 
   return (
-    <div className="flex justify-end">
+    <>
       <button
-        onClick={() => setOpen(true)}
-        className="h-10 px-4 rounded-full border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/50 text-small font-semibold inline-flex items-center gap-2 transition-colors"
+        type="button"
+        onClick={() => { setChannelId(firstWithPending); setHighlightId(null); setOpen(true); }}
+        title={pending ? `أسئلة تحتاج إجابة — ${pending} بانتظار الإجابة` : 'أسئلة تحتاج إجابة'}
+        aria-label="أسئلة تحتاج إجابة"
+        className={cn(
+          'relative h-9 w-9 rounded-lg flex items-center justify-center transition-colors',
+          open ? 'bg-primary/10 text-primary dark:text-[#60A5FA]' : 'text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark hover:text-current',
+        )}
       >
-        <MessageCircleQuestion className="h-4 w-4 text-primary" />
-        أسئلة تحتاج إجابة
+        <MessageCircleQuestion className="h-[18px] w-[18px]" />
         {pending > 0 && (
-          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-danger text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${pending} بانتظار الإجابة`}>
+          <span className="absolute -top-0.5 -end-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-surface-dark">
             {pending}
           </span>
         )}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`أسئلة تحتاج إجابة — ${channelName}`} size="xl">
+      <Modal open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" size="xl">
         <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed mb-4">
-          أسئلة لم يعرف المساعد إجابتها في هذا الحساب. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
+          أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
         </p>
-        <AiQuestionsList channelId={channelId} highlightId={linked ? highlightId : null} />
+        {accounts.length > 1 && (
+          <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="الحسابات">
+            {accounts.map((c) => {
+              const active = c.id === current;
+              const n = access.pendingOn(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => { setChannelId(c.id); setHighlightId(null); }}
+                  className={cn(
+                    'h-9 px-3 rounded-full border text-small font-semibold inline-flex items-center gap-2 transition-colors',
+                    active ? 'bg-primary border-primary text-white' : 'bg-surface-light dark:bg-surface-dark border-border-light dark:border-border-dark hover:border-primary/40',
+                  )}
+                >
+                  <ChannelIcon type={c.type} size={14} />
+                  {c.name}
+                  {n > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">{n}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {current && <AiQuestionsList key={current} channelId={current} highlightId={highlightId} />}
       </Modal>
-    </div>
+    </>
   );
 }
 

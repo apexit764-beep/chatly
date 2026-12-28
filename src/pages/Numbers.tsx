@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { InternalCallsCard } from '@components/internalCalls/InternalCallsCard';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as FLAG_SVG from 'country-flag-icons/string/3x2';
 import {
@@ -2642,6 +2643,7 @@ export function NumberDetailPage(): JSX.Element {
         <aside className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-start xl:col-start-2 xl:row-start-1 xl:row-span-2">
           {balanceCard}
           {feeCard}
+          <InternalCallsCard />
         </aside>
 
         <div className="min-w-0">

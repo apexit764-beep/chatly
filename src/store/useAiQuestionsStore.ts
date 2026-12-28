@@ -265,7 +265,7 @@ export const useAiQuestionsStore = create<AiQuestionsState>((set, get) => ({
     const channel = useDataStore.getState().channels.find((c) => c.id === channelId);
     const title = 'سؤال يحتاج إجابتك';
     const body = `${text.trim()} — ${channel?.name ?? ''}`;
-    const link = `/ai-settings?tab=behavior&group=knowledge&account=${channelId}&q=${id}`;
+    const link = `/inbox?aiq=${id}`;
     useDataStore.getState().pushNotification({ title, body, type: 'system', link, audience: { permission: 'ai.questions', channelId } });
     const self = me();
     if (self && staff.some((a) => a.id === self.id)) {

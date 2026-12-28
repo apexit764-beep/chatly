@@ -77,8 +77,6 @@ import {
 import { useUIStore } from '@/store/useUIStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { cn } from '@/utils/cn';
-import { AiQuestionsButton } from '@components/aiQuestions/AiQuestionsSection';
-import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
 import { timeAgo } from '@/utils/format';
 
 const LANGUAGES: { code: AILanguage; label: string; flag: string }[] = [
@@ -626,16 +624,13 @@ export default function AISettings(): JSX.Element {
   }, [tabParam]);
   /** Which section is open for the selected scope inside «سلوك المساعد». */
   const [subTab, setSubTab] = useState<BehaviorGroup>('style');
-  // «أسئلة تحتاج إجابة»: who may see them, on which accounts, and how many wait.
-  const questionsAccess = useAiQuestionsAccess();
-  // The question notification links here with ?group=knowledge&account=…&q=…
+  // Links can open a group and an account: ?group=knowledge&account=…
   const groupParam = searchParams.get('group');
   const accountParam = searchParams.get('account');
-  const questionParam = searchParams.get('q');
   useEffect(() => {
     if (groupParam === 'knowledge' || groupParam === 'transfer' || groupParam === 'style') setSubTab(groupParam);
     if (accountParam && channels.some((c) => c.id === accountParam)) setSelection(accountParam);
-  }, [groupParam, accountParam, questionParam]);
+  }, [groupParam, accountParam]);
 
   /** الأسلوب عام للحساب كله، أما المعرفة والتحويل فتُعرضان لحساب مختار — أول حساب افتراضياً. */
   const scopeForGroup = (g: BehaviorGroup): string =>
@@ -858,14 +853,6 @@ export default function AISettings(): JSX.Element {
             >
               <Icon className="h-4 w-4" />
               {label}
-              {g === 'knowledge' && questionsAccess.pending > 0 && (
-                <span
-                  className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center"
-                  title={`${questionsAccess.pending} أسئلة بانتظار الإجابة`}
-                >
-                  {questionsAccess.pending}
-                </span>
-              )}
               {scopedAccount && modes[g] === 'custom' && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-success/15 text-success font-bold">مخصّص</span>
               )}
@@ -935,11 +922,6 @@ export default function AISettings(): JSX.Element {
                   >
                     {c.name}
                     <ChannelIcon type={c.type} size={16} />
-                    {subTab === 'knowledge' && questionsAccess.pendingOn(c.id) > 0 && (
-                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">
-                        {questionsAccess.pendingOn(c.id)}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -961,9 +943,6 @@ export default function AISettings(): JSX.Element {
             </div>
           )}
         </section>
-      )}
-      {tab === 'behavior' && subTab === 'knowledge' && scopedAccount && questionsAccess.channelIds.includes(scopedAccount.id) && (
-        <AiQuestionsButton channelId={scopedAccount.id} highlightId={questionParam} />
       )}
       <fieldset
         disabled={inherited}
