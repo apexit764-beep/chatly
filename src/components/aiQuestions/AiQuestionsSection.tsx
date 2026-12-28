@@ -304,25 +304,37 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         highlighted ? 'border-primary ring-2 ring-primary/25' : 'border-border-light dark:border-border-dark',
       )}
     >
-      {/* Row 1: question + how often it was asked, status at the end */}
+      {/* Row 1: question + open-conversation icon; how often it was asked and the status at the end */}
       <div className="flex items-start gap-2">
-        <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+        <div className="flex-1 min-w-0 flex items-center gap-1 flex-wrap">
           <p className="text-small font-bold leading-6">{q.text}</p>
+          {conversationExists && (
+            <button
+              onClick={openConversation}
+              title="عرض المحادثة"
+              aria-label="عرض المحادثة"
+              className="flex-shrink-0 h-6 w-6 rounded-md inline-flex items-center justify-center text-primary hover:bg-primary/10"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="flex-shrink-0 flex items-center gap-1.5">
           {q.count > 1 && (
-            <span className="inline-flex items-center gap-0.5 h-[18px] px-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold whitespace-nowrap">
-              <Repeat className="h-2.5 w-2.5" />
+            <span className="inline-flex items-center gap-0.5 h-6 px-2 rounded-full bg-primary/10 text-primary text-[11px] font-semibold whitespace-nowrap">
+              <Repeat className="h-3 w-3" />
               {times(q.count)}
             </span>
           )}
+          <span className={cn(
+            'h-6 inline-flex items-center text-[11px] font-bold px-2 rounded-full whitespace-nowrap',
+            pending ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-success/15 text-success',
+          )}>
+            {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
+          </span>
         </div>
-        <span className={cn(
-          'flex-shrink-0 h-6 inline-flex items-center text-[11px] font-bold px-2 rounded-full',
-          pending ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-success/15 text-success',
-        )}>
-          {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
-        </span>
       </div>
-      {/* Row 2: where and when, the conversation link at the far end */}
+      {/* Row 2: where and when */}
       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-light dark:text-muted-dark">
         {channel && (
           <>
@@ -332,16 +344,6 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
           </>
         )}
         <span className="whitespace-nowrap">آخر سؤال {timeAgo(q.lastAskedAt)}</span>
-        {conversationExists && (
-          <button
-            onClick={openConversation}
-            title="عرض المحادثة"
-            aria-label="عرض المحادثة"
-            className="ms-auto flex-shrink-0 h-6 w-6 rounded-md inline-flex items-center justify-center text-primary hover:bg-primary/10"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-        )}
       </div>
 
       {!pending && !editing && q.answer && (
