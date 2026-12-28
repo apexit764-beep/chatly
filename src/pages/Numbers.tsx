@@ -2263,7 +2263,7 @@ export function NumberDetailPage(): JSX.Element {
               </div>
             </div>
           </div>
-          <div className="flex flex-col items-stretch sm:items-end gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap">
               {active && canUse && (
                 <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => setPhone({ open: true })}><PhoneCall className="h-4 w-4" /> اتصال</Button>
@@ -2276,20 +2276,19 @@ export function NumberDetailPage(): JSX.Element {
               )}
             </div>
             {n.status === 'suspended' ? (
-              <div className="w-full sm:w-80 rounded-xl border border-danger/30 bg-danger/5 p-4">
-                <p className="text-small font-bold text-danger inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> تعذّر دفع الرسوم الشهرية</p>
-                <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">الرقم موقوف منذ {n.renewsAt ? formatDate(n.renewsAt) : '—'} · من بطاقتك</p>
-                <div className="flex items-center justify-between gap-2 mt-3">
-                  <p className="text-h3 font-extrabold tabular-nums">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
-                  {canManage && (
-                    <Button size="sm" className="text-white" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
-                      ادفع الآن
-                    </Button>
-                  )}
+              <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 flex items-center gap-4">
+                <div>
+                  <p className="text-small font-bold text-danger inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> تعذّر دفع الرسوم الشهرية</p>
+                  <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5"><b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(n.monthlyUsd)}</b> / شهر · موقوف منذ {n.renewsAt ? formatDate(n.renewsAt) : '—'}</p>
                 </div>
+                {canManage && (
+                  <Button size="sm" className="text-white flex-shrink-0" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
+                    ادفع الآن
+                  </Button>
+                )}
               </div>
             ) : (
-              <div className="w-full sm:w-80 rounded-xl border border-border-light dark:border-border-dark px-4 py-3 flex items-center gap-3">
+              <div className="rounded-xl border border-border-light dark:border-border-dark px-4 py-2.5 flex items-center gap-3">
                 <span className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0"><CalendarClock className="h-4 w-4" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[11.5px] text-muted-light dark:text-muted-dark">الرسوم الشهرية · من بطاقتك</p>
