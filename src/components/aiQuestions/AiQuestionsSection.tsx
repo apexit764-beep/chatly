@@ -92,7 +92,7 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
           أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
         </p>
         {accounts.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto scrollbar-thin pb-2 mb-3 border-b border-border-light dark:border-border-dark" role="tablist" aria-label="الحسابات">
+          <div className="flex gap-1 overflow-x-auto scrollbar-thin -mx-5 px-4 mb-3 border-b border-border-light dark:border-border-dark" role="tablist" aria-label="الحسابات">
             {[...accounts].sort((a, b) => access.pendingOn(b.id) - access.pendingOn(a.id)).map((c) => {
               const active = c.id === current;
               const n = access.pendingOn(c.id);
@@ -104,13 +104,13 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
                   aria-selected={active}
                   onClick={() => { setChannelId(c.id); setHighlightId(null); }}
                   className={cn(
-                    'h-8 px-2.5 rounded-full border text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-colors',
-                    active ? 'bg-primary border-primary text-white' : 'bg-surface-light dark:bg-surface-dark border-border-light dark:border-border-dark hover:border-primary/40',
+                    'h-9 px-2 -mb-px border-b-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap flex-shrink-0',
+                    active ? 'border-primary text-primary dark:text-[#60A5FA] dark:border-[#60A5FA]' : 'border-transparent text-muted-light dark:text-muted-dark hover:text-current',
                   )}
                 >
                   <ChannelIcon type={c.type} size={14} plain />
                   {c.name}
-                  {n > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">{n}</span>}
+                  {n > 0 && <span className={cn('min-w-[18px] h-[18px] px-1.5 rounded-full text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center', active ? 'bg-primary text-white' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>{n}</span>}
                 </button>
               );
             })}
@@ -177,32 +177,38 @@ function AiQuestionsList({ channelId, highlightId }: { channelId: string; highli
           {!waitValid && <span className="block text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</span>}
         </div>
 
-        {/* Filter + search */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5">
-            {FILTERS.map((f) => (
+        {/* Search, then status tabs — same look as the Inbox list */}
+        <div className="h-8 flex items-center gap-1.5 ps-2.5 pe-1 rounded-[10px] bg-bg-light dark:bg-bg-dark border border-transparent focus-within:border-primary">
+          <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-light dark:text-muted-dark" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث في الأسئلة..."
+            className="flex-1 min-w-0 h-full bg-transparent text-small focus:outline-none focus-visible:!outline-0"
+          />
+        </div>
+        <div role="tablist" aria-label="الحالة" className="flex border-b border-border-light dark:border-border-dark">
+          {FILTERS.map((f) => {
+            const on = filter === f.key;
+            const count = f.key === 'all' ? mine.length : mine.filter((x) => x.status === f.key).length;
+            return (
               <button
                 key={f.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
                 onClick={() => setFilter(f.key)}
-                aria-pressed={filter === f.key}
-                className={cn(
-                  'h-7 px-2.5 rounded-md text-[12px] font-semibold transition-colors',
-                  filter === f.key ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current',
-                )}
+                className={cn('flex-auto h-9 px-2 -mb-px border-b-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap flex-shrink-0', on ? 'border-primary text-primary dark:text-[#60A5FA] dark:border-[#60A5FA]' : 'border-transparent text-muted-light dark:text-muted-dark hover:text-current')}
               >
                 {f.label}
+                {count > 0 && (
+                  <span className={cn('min-w-[18px] h-[18px] px-1.5 rounded-full text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center', on ? 'bg-primary text-white' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>
+                    {count}
+                  </span>
+                )}
               </button>
-            ))}
-          </div>
-          <div className="relative flex-1 min-w-[160px]">
-            <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light dark:text-muted-dark" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث في الأسئلة"
-              className="h-8 w-full ps-9 pe-3 rounded-lg bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark text-small focus:outline-none focus:border-primary"
-            />
-          </div>
+            );
+          })}
         </div>
 
         {shown.length === 0 ? (
