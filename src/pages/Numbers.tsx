@@ -2257,27 +2257,45 @@ export function NumberDetailPage(): JSX.Element {
                 <StatusBadge status={n.status} />
               </div>
               <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">{n.label} · {c?.nameAr} · {TYPE_LABEL[n.type]}</p>
-              <p className={cn('text-[11.5px] mt-1 inline-flex items-center gap-1', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-                <CalendarClock className="h-3.5 w-3.5" />
-                الرسوم الشهرية <b className="tabular-nums">{moneyExact(n.monthlyUsd)}</b>
-                {' · '}
-                {!n.renewsAt ? 'تبدأ بعد التفعيل' : n.status === 'suspended' ? `فشل الدفع ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} من بطاقتك`}
-              </p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {n.caps.map((cap) => <span key={cap} className="text-[11.5px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">{CAP_LABEL[cap]}</span>)}
                 {n.record && <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-danger/10 text-danger inline-flex items-center gap-1"><Mic className="h-3 w-3" /> التسجيل مفعّل</span>}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {active && canUse && (
-              <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => setPhone({ open: true })}><PhoneCall className="h-4 w-4" /> اتصال</Button>
-            )}
-            {active && canUse && sms && (
-              <Button variant="secondary" onClick={() => setDial({ open: true, mode: 'sms' })}><MessageSquare className="h-4 w-4" /> رسالة SMS</Button>
-            )}
-            {active && (
-              <Button variant="ghost" onClick={() => setIncoming(true)} title="تجربة: مكالمة تصل على هذا الرقم"><PhoneIncoming className="h-4 w-4" /> جرّب مكالمة واردة</Button>
+          <div className="flex flex-col items-stretch sm:items-end gap-3 w-full sm:w-auto">
+            <div className="flex items-center gap-2 flex-wrap">
+              {active && canUse && (
+                <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => setPhone({ open: true })}><PhoneCall className="h-4 w-4" /> اتصال</Button>
+              )}
+              {active && canUse && sms && (
+                <Button variant="secondary" onClick={() => setDial({ open: true, mode: 'sms' })}><MessageSquare className="h-4 w-4" /> رسالة SMS</Button>
+              )}
+              {active && (
+                <Button variant="ghost" onClick={() => setIncoming(true)} title="تجربة: مكالمة تصل على هذا الرقم"><PhoneIncoming className="h-4 w-4" /> جرّب مكالمة واردة</Button>
+              )}
+            </div>
+            {n.status === 'suspended' ? (
+              <div className="w-full sm:w-80 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                <p className="text-small font-bold text-danger inline-flex items-center gap-1.5"><CalendarClock className="h-4 w-4" /> تعذّر دفع الرسوم الشهرية</p>
+                <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">الرقم موقوف منذ {n.renewsAt ? formatDate(n.renewsAt) : '—'} · من بطاقتك</p>
+                <div className="flex items-center justify-between gap-2 mt-3">
+                  <p className="text-h3 font-extrabold tabular-nums">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
+                  {canManage && (
+                    <Button size="sm" className="text-white" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
+                      ادفع الآن
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="w-full sm:w-80 rounded-xl border border-border-light dark:border-border-dark px-4 py-3 flex items-center gap-3">
+                <span className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0"><CalendarClock className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11.5px] text-muted-light dark:text-muted-dark">الرسوم الشهرية · من بطاقتك</p>
+                  <p className="text-small"><b className="tabular-nums">{moneyExact(n.monthlyUsd)}</b><span className="text-muted-light dark:text-muted-dark"> / شهر · {!n.renewsAt ? 'تبدأ بعد التفعيل' : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)}`}</span></p>
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -2302,15 +2320,6 @@ export function NumberDetailPage(): JSX.Element {
             {canManage && (
               <Button size="sm" className="text-white" onClick={() => pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164 }, () => activatePaid(n.id), 'تم تفعيل الرقم')}>
                 ادفع {moneyExact(n.monthlyUsd)} وفعّل
-              </Button>
-            )}
-          </Notice>
-        )}
-        {n.status === 'suspended' && (
-          <Notice tone="danger" text="الرقم موقوف: تعذّر دفع الرسوم الشهرية من بطاقتك.">
-            {canManage && (
-              <Button size="sm" className="text-white" onClick={() => navigate('/numbers/checkout', { state: { order: { kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, declined: true } })}>
-                انتقل للدفع
               </Button>
             )}
           </Notice>
