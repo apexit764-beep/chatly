@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
-import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2, SlidersHorizontal, Check } from 'lucide-react';
 import { Button, ChannelIcon, Drawer, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useInboxStore } from '@/store/useInboxStore';
@@ -91,38 +91,91 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
         <p className="text-[12px] text-muted-light dark:text-muted-dark leading-relaxed mb-3">
           أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
         </p>
-        {accounts.length > 1 && (
-          <div className="flex gap-1 overflow-x-auto scrollbar-thin -mx-5 px-4 mb-3 border-b border-border-light dark:border-border-dark" role="tablist" aria-label="الحسابات">
-            {[...accounts].sort((a, b) => access.pendingOn(b.id) - access.pendingOn(a.id)).map((c) => {
-              const active = c.id === current;
-              const n = access.pendingOn(c.id);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => { setChannelId(c.id); setHighlightId(null); }}
-                  className={cn(
-                    'h-9 px-2 -mb-px border-b-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold transition-colors whitespace-nowrap flex-shrink-0',
-                    active ? 'border-primary text-primary dark:text-[#60A5FA] dark:border-[#60A5FA]' : 'border-transparent text-muted-light dark:text-muted-dark hover:text-current',
-                  )}
-                >
-                  <ChannelIcon type={c.type} size={14} plain />
-                  {c.name}
-                  {n > 0 && <span className={cn('min-w-[18px] h-[18px] px-1.5 rounded-full text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center', active ? 'bg-primary text-white' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>{n}</span>}
-                </button>
-              );
-            })}
-          </div>
+        {current && (
+          <AiQuestionsList
+            key={current}
+            channelId={current}
+            highlightId={highlightId}
+            accountFilter={
+              accounts.length > 1 ? (
+                <AccountFilter
+                  accounts={accounts}
+                  current={current}
+                  pendingOn={access.pendingOn}
+                  onPick={(id) => { setChannelId(id); setHighlightId(null); }}
+                />
+              ) : null
+            }
+          />
         )}
-        {current && <AiQuestionsList key={current} channelId={current} highlightId={highlightId} />}
       </Drawer>
     </>
   );
 }
 
-function AiQuestionsList({ channelId, highlightId }: { channelId: string; highlightId?: string | null }): JSX.Element {
+/** The account picker: a filter icon inside the search box, as in the Inbox list. */
+function AccountFilter({
+  accounts,
+  current,
+  pendingOn,
+  onPick,
+}: {
+  accounts: { id: string; name: string; type: Parameters<typeof ChannelIcon>[0]['type'] }[];
+  current: string;
+  pendingOn: (id: string) => number;
+  onPick: (id: string) => void;
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const cur = accounts.find((c) => c.id === current);
+  const otherPending = accounts.filter((c) => c.id !== current).reduce((n, c) => n + pendingOn(c.id), 0);
+  return (
+    <div className="relative flex-shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="الحساب"
+        className="h-[26px] max-w-[170px] ps-1.5 pe-2 rounded-md flex items-center gap-1.5 bg-primary/10 text-primary text-[12px] font-semibold relative"
+      >
+        <SlidersHorizontal className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.75} />
+        <span className="truncate">{cur?.name}</span>
+        {otherPending > 0 && (
+          <span className="absolute -top-1 -end-1 h-3.5 min-w-3.5 px-1 bg-danger text-white text-[9px] font-bold rounded-full flex items-center justify-center" title={`${otherPending} بانتظار الإجابة في حسابات أخرى`}>
+            {otherPending}
+          </span>
+        )}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute end-0 mt-1 w-60 max-h-72 overflow-y-auto bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card shadow-card-hover py-1 z-20">
+            {accounts.map((c) => {
+              const n = pendingOn(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={c.id === current}
+                  onClick={() => { onPick(c.id); setOpen(false); }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-small hover:bg-bg-light dark:hover:bg-bg-dark text-start"
+                >
+                  <ChannelIcon type={c.type} size={14} plain />
+                  <span className="flex-1 truncate">{c.name}</span>
+                  {n > 0 && <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-danger text-white text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center">{n}</span>}
+                  {c.id === current && <Check className="h-3.5 w-3.5 text-primary" />}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function AiQuestionsList({ channelId, highlightId, accountFilter }: { channelId: string; highlightId?: string | null; accountFilter?: React.ReactNode }): JSX.Element {
   const questions = useAiQuestionsStore((s) => s.questions);
   const waitMinutes = useAiQuestionsStore((s) => s.waitMinutes[channelId]);
   const waitFor = useAiQuestionsStore((s) => s.waitFor);
@@ -186,6 +239,8 @@ function AiQuestionsList({ channelId, highlightId }: { channelId: string; highli
             placeholder="ابحث في الأسئلة..."
             className="flex-1 min-w-0 h-full bg-transparent text-small focus:outline-none focus-visible:!outline-0"
           />
+          {accountFilter && <span className="w-px h-4 bg-border-light dark:bg-border-dark flex-shrink-0" />}
+          {accountFilter}
         </div>
         <div role="tablist" aria-label="الحالة" className="flex border-b border-border-light dark:border-border-dark">
           {FILTERS.map((f) => {
