@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Moon, Phone, PhoneOff, Square, Volume2, VolumeX } from 'lucide-react';
 import { useDataStore } from '@/store/useDataStore';
-import { useNumbersStore, VOICE_AI } from '@/store/useNumbersStore';
+import { useNumbersStore } from '@/store/useNumbersStore';
+import { speak as say2, stopSpeaking } from '@/components/numbers/speech';
 import { spokenMenu, type IvrMenu, type IvrOption, type IvrTarget } from '@/utils/ivr';
 import { useTargetName } from '@/components/numbers/ivrShared';
 import { cn } from '@/utils/cn';
@@ -13,7 +14,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
 /**
  * «جرّب القائمة» — a phone that plays the menu and reacts to the keypad, so the client hears the
- * caller's path before going live. Demo: the browser speaks; live calls use the menu's TTS audio.
+ * caller's path before going live. Demo: plays the recorded Veda lines (else the browser speaks); live calls use the menu's TTS audio.
  */
 export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact?: boolean }): JSX.Element {
   const name = useTargetName(menu.submenus);
@@ -27,22 +28,13 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
   const [sound, setSound] = useState(true);
   const list = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* none */ } }, []);
+  useEffect(() => () => { stopSpeaking(); }, []);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' }); }, [lines]);
   // Editing the menu restarts the test, so it never plays an old version.
   useEffect(() => { hangUp(true); }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const speak = (text: string): void => {
-    if (!sound) return;
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    const v = VOICE_AI.voices.find((x) => x.id === menu.voice);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = v?.dialect === 'egyptian' ? 'ar-EG' : 'ar-SA';
-    const ar = synth.getVoices().find((x) => x.lang.startsWith('ar'));
-    if (ar) u.voice = ar;
-    u.pitch = v?.gender === 'female' ? 1.25 : 0.75;
-    synth.speak(u);
+    if (sound) say2(text, menu.voice);
   };
   const say = (text: string): void => {
     setLines((l) => [...l, { who: 'menu', text }]);
@@ -81,7 +73,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
       case 'ai_voice':
         note('يرد المساعد الصوتي (AI) على المتصل');
         say(voiceGreeting);
-        end('المحادثة مع المساعد الصوتي — جرّبها كاملة من تاب «المساعد الصوتي»');
+        end('يكمل المساعد الصوتي المكالمة — جرّبها كاملة من تبويب «المساعد الصوتي» في صفحة الرقم');
         return;
       case 'ai_agent':
         note(`يرد ${name(t)} صوتيًا، بتعليماته ومعرفته`);
@@ -100,7 +92,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
   };
 
   const start = (): void => {
-    try { window.speechSynthesis?.cancel(); } catch { /* none */ }
+    stopSpeaking();
     setLines([]);
     setSub(null);
     setMisses(0);
@@ -115,7 +107,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
     setTimeout(() => say(spokenMenu(menu.greeting, menu.options)), 0);
   };
   const hangUp = (silent = false): void => {
-    try { window.speechSynthesis?.cancel(); } catch { /* none */ }
+    stopSpeaking();
     if (silent) {
       setPhase('idle');
       setLines([]);
@@ -140,7 +132,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
   };
   const press = (key: string): void => {
     if (phase !== 'menu') return;
-    try { window.speechSynthesis?.cancel(); } catch { /* none */ }
+    stopSpeaking();
     setLines((l) => [...l, { who: 'caller', text: `ضغط ${key}` }]);
     const opt = current().options.find((o) => o.digit === key);
     if (!opt) return miss('اختيار غير صحيح');
@@ -167,7 +159,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
           )}
           <button
             type="button"
-            onClick={() => { setSound((v) => !v); try { window.speechSynthesis?.cancel(); } catch { /* none */ } }}
+            onClick={() => { setSound((v) => !v); stopSpeaking(); }}
             aria-label={sound ? 'كتم الصوت' : 'تشغيل الصوت'}
             className="h-7 w-7 rounded-full bg-white/10 ring-1 ring-white/15 inline-flex items-center justify-center"
             style={{ color: '#fff' }}

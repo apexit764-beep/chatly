@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Pause, Play } from 'lucide-react';
 import { DIALECT_LABEL, VOICE_AI, voicesFor, type VoiceAvailability, type VoiceDialect } from '@/store/useNumbersStore';
-import { useUIStore } from '@/store/useUIStore';
+import { speak, stopSpeaking } from '@/components/numbers/speech';
 import { cn } from '@/utils/cn';
 
 /** The admin may switch the voice assistant off; the demo reads `?ai=plan|off|suspended`. */
@@ -16,26 +16,15 @@ export const VOICE_BLOCKED: Record<Exclude<VoiceAvailability, 'available'>, { ti
   suspended: { title: 'أوقفته الإدارة', text: 'أوقفت إدارة Qhub المساعد الصوتي لحسابك، والمكالمات ترن عند الموظف الاحتياطي لكل رقم. تواصل مع الدعم لإعادة تفعيله.' },
 };
 
-/** Plays the voice's sample greeting. The demo speaks it with the browser; the real sample is the admin's recorded one. */
+/** Plays the voice's sample greeting: Veda's recorded lines, else the browser; the real sample is the admin's recorded one. */
 export function useVoiceSample(): { playing: string | null; play: (voiceId: string, text: string) => void } {
   const [playing, setPlaying] = useState<string | null>(null);
-  const showToast = useUIStore((s) => s.showToast);
-  useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* none */ } }, []);
+  useEffect(() => () => stopSpeaking(), []);
   const play = (voiceId: string, text: string): void => {
-    const synth = window.speechSynthesis;
-    if (playing === voiceId) { synth?.cancel(); setPlaying(null); return; }
-    const v = VOICE_AI.voices.find((x) => x.id === voiceId);
-    if (!synth || !v) { showToast('العيّنة غير متاحة في هذا المتصفح', 'error'); return; }
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = v.dialect === 'egyptian' ? 'ar-EG' : 'ar-SA';
-    const ar = synth.getVoices().find((x) => x.lang.startsWith('ar'));
-    if (ar) u.voice = ar;
-    u.pitch = v.gender === 'female' ? 1.25 : 0.75;
-    u.onend = () => setPlaying(null);
-    u.onerror = () => setPlaying(null);
+    stopSpeaking();
+    if (playing === voiceId) { setPlaying(null); return; }
     setPlaying(voiceId);
-    synth.speak(u);
+    speak(text, voiceId, () => setPlaying((p) => (p === voiceId ? null : p)));
   };
   return { playing, play };
 }

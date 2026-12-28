@@ -2,10 +2,10 @@ import { create } from 'zustand';
 import { IVR_TEMPLATES, draftIvr, type IvrMenu } from '@/utils/ivr';
 import { VOICE_AI, validVoice } from '@/store/useNumbersStore';
 
-const STORAGE_KEY = 'qhub_ivr_v1';
+const STORAGE_KEY = 'qhub_ivr_v2';
 
 function seed(): IvrMenu[] {
-  const main = draftIvr(IVR_TEMPLATES[0], { dialect: 'gulf', voice: 'v_layla' });
+  const main = draftIvr(IVR_TEMPLATES[0], { dialect: 'white', voice: 'v_veda' });
   const at = new Date(Date.now() - 20 * 86_400_000).toISOString();
   return [{ ...main, id: 'ivr_main', createdAt: at, updatedAt: at }];
 }

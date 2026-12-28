@@ -188,7 +188,8 @@ export const RECORDING = { perMinUsd: 0.005, retentionDays: 90 };
  * own minute. It covers the voice platform and the language model, and is charged from
  * «رصيد الاتصالات» with the call.
  */
-export type VoiceDialect = 'gulf' | 'egyptian' | 'levantine' | 'msa';
+/** «white»: a neutral Arabic between MSA and the dialects, understood across Arab countries — the default. */
+export type VoiceDialect = 'white' | 'gulf' | 'egyptian' | 'levantine' | 'msa';
 export interface VoiceOption {
   id: string;
   name: string;
@@ -210,15 +211,21 @@ export type VoiceAvailability = 'available' | 'plan' | 'off' | 'suspended';
 export const VOICE_AI = {
   perMinUsd: 0.12,
   availability: 'available' as VoiceAvailability,
-  dialects: ['gulf', 'egyptian', 'levantine', 'msa'] as VoiceDialect[],
+  dialects: ['white', 'gulf', 'egyptian', 'levantine', 'msa'] as VoiceDialect[],
   voices: [
-    { id: 'v_layla', name: 'ليلى', gender: 'female', dialect: 'gulf', isDefault: true },
+    // «فيدا» (Veda, ElevenLabs) speaks every dialect: the default voice everywhere.
+    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'white', isDefault: true },
+    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'gulf', isDefault: true },
+    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'egyptian', isDefault: true },
+    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'levantine', isDefault: true },
+    { id: 'v_veda', name: 'فيدا', gender: 'female', dialect: 'msa', isDefault: true },
+    { id: 'v_layla', name: 'ليلى', gender: 'female', dialect: 'gulf', isDefault: false },
     { id: 'v_fahad', name: 'فهد', gender: 'male', dialect: 'gulf', isDefault: false },
-    { id: 'v_nour', name: 'نور', gender: 'female', dialect: 'egyptian', isDefault: true },
+    { id: 'v_nour', name: 'نور', gender: 'female', dialect: 'egyptian', isDefault: false },
     { id: 'v_karim', name: 'كريم', gender: 'male', dialect: 'egyptian', isDefault: false },
-    { id: 'v_reem', name: 'ريم', gender: 'female', dialect: 'levantine', isDefault: true },
+    { id: 'v_reem', name: 'ريم', gender: 'female', dialect: 'levantine', isDefault: false },
     { id: 'v_sami', name: 'سامي', gender: 'male', dialect: 'levantine', isDefault: false },
-    { id: 'v_salma', name: 'سلمى', gender: 'female', dialect: 'msa', isDefault: true },
+    { id: 'v_salma', name: 'سلمى', gender: 'female', dialect: 'msa', isDefault: false },
     { id: 'v_omar', name: 'عمر', gender: 'male', dialect: 'msa', isDefault: false },
   ] as VoiceOption[],
   maxInstructions: 4000,
@@ -285,7 +292,7 @@ export const VOICE_PROMPT_TEMPLATES: { id: string; label: string; text: string }
 ];
 
 export const DIALECT_LABEL: Record<VoiceAgentSettings['dialect'], string> = {
-  gulf: 'خليجية', egyptian: 'مصرية', levantine: 'شامية', msa: 'فصحى',
+  white: 'بيضاء (لكل الدول)', gulf: 'خليجية', egyptian: 'مصرية', levantine: 'شامية', msa: 'فصحى',
 };
 
 export const NUMBERS_TOPUP = { packs: [5, 10, 25, 50], minUsd: 5, maxUsd: 500 };
@@ -332,6 +339,10 @@ export interface OwnedNumber {
   balance: number;
   /** Auto top-up of this number: when its balance can't cover one minute, charge `amountUsd` to the default card. */
   autoRecharge: { on: boolean; amountUsd: number };
+  /** This number's own voice menu — kept while the menu is switched off (`route.kind` ≠ 'ivr'). */
+  ivrMenuId?: string;
+  /** This number's own voice-assistant settings — kept while the assistant is switched off. Unset = the defaults. */
+  voiceAgent?: VoiceAgentSettings;
 }
 
 export interface CommLog {
@@ -343,7 +354,8 @@ export interface CommLog {
   durationSec?: number;
   /** Total charged: the call plus its recording. */
   costUsd: number;
-  status: 'completed' | 'missed' | 'delivered';
+  /** missed: nobody answered (an incoming call, or the other side of an outgoing one). cancelled: the caller hung up while it rang. */
+  status: 'completed' | 'missed' | 'cancelled' | 'delivered';
   /** Set when the call was recorded: the recording's part of `costUsd`. */
   recording?: { costUsd: number };
   /** Answered by the AI voice assistant. */
@@ -412,7 +424,9 @@ interface NumbersState {
   /** Demo: a call to one of the client's numbers. */
   logIncoming: (numberId: string, from: string, durationSec: number | null) => void;
   submitDocs: (country: string, files: Partial<Record<DocKey, string>>) => void;
-  update: (id: string, patch: Partial<Pick<OwnedNumber, 'label' | 'route' | 'forwardTo' | 'autoRenew' | 'record'>>) => void;
+  update: (id: string, patch: Partial<Pick<OwnedNumber, 'label' | 'route' | 'forwardTo' | 'autoRenew' | 'record' | 'ivrMenuId' | 'voiceAgent'>>) => void;
+  /** An outgoing call that never connected: hung up while ringing (cancelled) or not answered (missed). No charge. */
+  logUnconnected: (numberId: string, to: string, status: 'cancelled' | 'missed') => void;
   release: (id: string) => void;
   /** Logs a finished outgoing call and charges it (per started minute). */
   logCall: (numberId: string, to: string, durationSec: number) => string | null;
@@ -420,7 +434,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v8';
+const STORAGE_KEY = 'qhub_numbers_v9';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -449,7 +463,7 @@ const IVR_SEED_TX: NumbersTx[] = [
 
 function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceAgent'> {
   const numbers: OwnedNumber[] = [
-    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a2', menuId: 'ivr_main', departmentId: 'd1' }, autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20), balance: 0, autoRecharge: { on: true, amountUsd: 10 } },
+    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a2', menuId: 'ivr_main', departmentId: 'd1' }, ivrMenuId: 'ivr_main', autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20), balance: 0, autoRecharge: { on: true, amountUsd: 10 } },
     { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a3', departmentId: 'd2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: iso(18), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
     // Demo: the card declined this number's renewal → suspended until the client pays it.
     { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'suspended', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1', departmentId: 'd4' }, autoRenew: true, record: false, boughtAt: iso(-33), renewsAt: iso(-3), balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
@@ -460,6 +474,9 @@ function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceA
     { id: 'l2', at: iso(-0.3), numberId: 'num_gb1', kind: 'call_out', peer: '+96891234567', durationSec: 95, costUsd: 0.36, status: 'completed' },
     { id: 'l3', at: iso(-0.5), numberId: 'num_us1', kind: 'sms_out', peer: '+13105550123', costUsd: 0.012, status: 'delivered' },
     { id: 'l4', at: iso(-1), numberId: 'num_gb1', kind: 'call_in', peer: '+447911123456', costUsd: 0, status: 'missed' },
+    { id: 'l6', at: iso(-0.4), numberId: 'num_us1', kind: 'call_out', peer: '+13105550123', costUsd: 0, status: 'cancelled' },
+    { id: 'l7', at: iso(-0.9), numberId: 'num_us1', kind: 'call_out', peer: '+16465550147', costUsd: 0, status: 'missed' },
+    { id: 'l8', at: iso(-1.4), numberId: 'num_gb1', kind: 'call_out', peer: '+96891234567', costUsd: 0, status: 'cancelled' },
     {
       id: 'l5', at: iso(-0.2), numberId: 'num_gb1', kind: 'call_in', peer: '+447700900611', durationSec: 152, costUsd: 0.42, status: 'completed',
       recording: { costUsd: 0.015 },
@@ -493,8 +510,8 @@ function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceA
       instructions: VOICE_PROMPT_TEMPLATES[0].text,
       useKnowledgeBase: true,
       sources: [],
-      dialect: 'gulf',
-      voice: 'v_layla',
+      dialect: 'white',
+      voice: 'v_veda',
       collect: ['caller_name', 'caller_phone', 'request_reason', 'urgency', 'preferred_callback_time', 'language_dialect'],
       transferOnRequest: true,
       transferUrgent: false,
@@ -561,7 +578,8 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       const aiCost = r4(minutes * VOICE_AI.perMinUsd);
       const rec = n?.record ? r4(minutes * RECORDING.perMinUsd) : 0;
       const cost = r4(callCost + aiCost + rec);
-      const want = get().voiceAgent.collect;
+      const owner = get().numbers.find((x) => x.id === (numberId ?? billTo));
+      const want = (owner?.voiceAgent ?? get().voiceAgent).collect;
       const all: Record<VoiceField, string> = {
         caller_name: name || '—',
         caller_phone: from,
@@ -575,7 +593,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       set((s) => ({
         logs: [
           {
-            id, at: iso(), numberId: numberId ?? '', kind: 'call_in', peer: from, durationSec, costUsd: cost, status: 'completed',
+            id, at: iso(), numberId: numberId ?? billTo ?? '', kind: 'call_in', peer: from, durationSec, costUsd: cost, status: 'completed',
             recording: rec ? { costUsd: rec } : undefined,
             ai: { costUsd: aiCost, summary: sc.summary, transcript: sc.lines, fields },
             test: !numberId || undefined,
@@ -689,6 +707,10 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       charge(numberId, cost, 'call', `مكالمة إلى ${to} — ${minutes} د${rec ? ' + تسجيل' : ''}`, rec ? { callUsd: callCost, recordingUsd: rec } : undefined);
       save();
       return null;
+    },
+    logUnconnected: (numberId, to, status) => {
+      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_out', peer: to, costUsd: 0, status }, ...s.logs] }));
+      save();
     },
     sendSms: (numberId, to, text) => {
       const n = get().numbers.find((x) => x.id === numberId);

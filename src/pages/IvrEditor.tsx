@@ -49,8 +49,9 @@ export default function IvrEditor(): JSX.Element {
     // Read once when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  if (!initial || !has('numbers.manage')) return <Navigate to="/numbers?tab=ivr" replace />;
-  return <Editor key={id} initial={initial} isNew={id === 'new'} />;
+  const numberId = params.get('number');
+  if (!initial || !has('numbers.manage')) return <Navigate to={numberId ? `/numbers/${numberId}?tab=ivr` : '/numbers'} replace />;
+  return <Editor key={id} initial={initial} isNew={id === 'new'} numberId={numberId} />;
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }): JSX.Element {
@@ -106,7 +107,7 @@ function OptionsEditor({
   );
 }
 
-function Editor({ initial, isNew }: { initial: IvrMenu; isNew: boolean }): JSX.Element {
+function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean; numberId: string | null }): JSX.Element {
   const navigate = useNavigate();
   const upsert = useIvrStore((s) => s.upsert);
   const numbers = useNumbersStore((s) => s.numbers);
@@ -117,8 +118,8 @@ function Editor({ initial, isNew }: { initial: IvrMenu; isNew: boolean }): JSX.E
   const showToast = useUIStore((s) => s.showToast);
   const [f, setF] = useState<IvrMenu>(initial);
   const set = (p: Partial<IvrMenu>): void => setF((x) => ({ ...x, ...p }));
-  const voiceNumbers = numbers.filter((n) => n.caps.includes('voice'));
-  const [attached, setAttached] = useState<string[]>(voiceNumbers.filter((n) => n.route.kind === 'ivr' && n.route.menuId === initial.id).map((n) => n.id));
+  const owner = numbers.find((n) => n.id === numberId);
+  const back = numberId ? `/numbers/${numberId}?tab=ivr` : '/numbers';
   const spoken = spokenMenu(f.greeting, f.options);
   const setSub = (i: number, p: Partial<IvrSubmenu>): void => set({ submenus: f.submenus.map((s, j) => (j === i ? { ...s, ...p } : s)) });
   const removeSub = (i: number): void => {
@@ -132,20 +133,18 @@ function Editor({ initial, isNew }: { initial: IvrMenu; isNew: boolean }): JSX.E
     if (err) return showToast(err, 'error');
     const menu = { ...f, name: f.name.trim() };
     upsert(menu);
-    for (const n of voiceNumbers) {
-      const on = attached.includes(n.id);
-      const was = n.route.kind === 'ivr' && n.route.menuId === menu.id;
-      if (on && !was) updateNumber(n.id, { route: { kind: 'ivr', id: n.route.id ?? backup, departmentId: n.route.departmentId, menuId: menu.id }, forwardTo: undefined });
-      if (!on && was) updateNumber(n.id, { route: { kind: 'agent', id: n.route.id ?? backup, departmentId: n.route.departmentId } });
+    if (owner) {
+      // The number keeps its menu; it answers with it only while the number's IVR switch is on.
+      updateNumber(owner.id, { ivrMenuId: menu.id, ...(owner.route.kind === 'ivr' ? { route: { ...owner.route, menuId: menu.id } } : {}) });
     }
     showToast(isNew ? 'تم إنشاء القائمة' : 'تم حفظ القائمة', 'success');
-    navigate('/numbers?tab=ivr');
+    navigate(back);
   };
 
   return (
     <div className="page-fade p-4 lg:p-6">
-      <button type="button" onClick={() => navigate('/numbers?tab=ivr')} className="mb-2 inline-flex items-center gap-1 text-small text-muted-light hover:text-current dark:text-muted-dark">
-        <ArrowRight className="h-4 w-4" /> الرد الآلي (IVR)
+      <button type="button" onClick={() => navigate(back)} className="mb-2 inline-flex items-center gap-1 text-small text-muted-light hover:text-current dark:text-muted-dark">
+        <ArrowRight className="h-4 w-4" /> {owner ? <span dir="ltr">{owner.e164}</span> : 'الأرقام والاتصالات'} · الرد الآلي (IVR)
       </button>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -156,41 +155,15 @@ function Editor({ initial, isNew }: { initial: IvrMenu; isNew: boolean }): JSX.E
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => navigate('/numbers?tab=ivr')}>إلغاء</Button>
+          <Button variant="secondary" onClick={() => navigate(back)}>إلغاء</Button>
           <Button className="text-white" onClick={save}>{isNew ? 'إنشاء القائمة' : 'حفظ'}</Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
         <div className="space-y-4 min-w-0">
-          <Section title="الاسم والأرقام" hint="القائمة ترد على المكالمات الواردة على الأرقام المختارة.">
+          <Section title="الاسم" hint={owner ? `قائمة الرقم ${owner.e164}. فعّلها أو أوقفها من تبويب «الرد الآلي» في صفحة الرقم.` : undefined}>
             <Input label="اسم القائمة" maxLength={60} placeholder="مثال: القائمة الرئيسية" value={f.name} onChange={(e) => set({ name: e.target.value })} />
-            <div>
-              <p className="text-small font-medium mb-1.5">الأرقام التي ترد عليها القائمة</p>
-              {voiceNumbers.length === 0 ? (
-                <p className="text-[12px] text-muted-light dark:text-muted-dark">لا يوجد رقم يدعم المكالمات. اشترِ رقمًا أولًا.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {voiceNumbers.map((n) => {
-                    const other = n.route.kind === 'ivr' && n.route.menuId !== f.id;
-                    const note = n.forwardTo ? `يُحوَّل الآن إلى ${n.forwardTo} — يتوقف التحويل` : n.route.kind === 'ai' ? 'يرد عليه الآن المساعد الصوتي' : other ? 'مرتبط الآن بقائمة أخرى' : '';
-                    return (
-                      <label key={n.id} className="flex items-center gap-2 text-small">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 accent-primary"
-                          checked={attached.includes(n.id)}
-                          onChange={(e) => setAttached((a) => (e.target.checked ? [...a, n.id] : a.filter((x) => x !== n.id)))}
-                        />
-                        <span dir="ltr">{n.e164}</span>
-                        <span className="text-muted-light dark:text-muted-dark">— {n.label}</span>
-                        {note && <span className="text-[11.5px] text-warning">{note}</span>}
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </Section>
 
           <Section title="الصوت" hint="من الأصوات التي اعتمدتها إدارة Qhub. اضغط ▶ لسماع رسالة الترحيب.">
