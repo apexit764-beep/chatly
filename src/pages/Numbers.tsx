@@ -2257,6 +2257,12 @@ export function NumberDetailPage(): JSX.Element {
                 <StatusBadge status={n.status} />
               </div>
               <p className="text-small text-muted-light dark:text-muted-dark mt-0.5">{n.label} · {c?.nameAr} · {TYPE_LABEL[n.type]}</p>
+              <p className={cn('text-[11.5px] mt-1 inline-flex items-center gap-1', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
+                <CalendarClock className="h-3.5 w-3.5" />
+                الرسوم الشهرية <b className="tabular-nums">{moneyExact(n.monthlyUsd)}</b>
+                {' · '}
+                {!n.renewsAt ? 'تبدأ بعد التفعيل' : n.status === 'suspended' ? `فشل الدفع ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'تتجدد تلقائيًا' : 'تجديد يدوي'} ${formatDate(n.renewsAt)} من بطاقتك`}
+              </p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {n.caps.map((cap) => <span key={cap} className="text-[11.5px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">{CAP_LABEL[cap]}</span>)}
                 {n.record && <span className="text-[11.5px] px-2 py-0.5 rounded-full bg-danger/10 text-danger inline-flex items-center gap-1"><Mic className="h-3 w-3" /> التسجيل مفعّل</span>}
@@ -2311,9 +2317,9 @@ export function NumberDetailPage(): JSX.Element {
         )}
       </Card>
 
-      {/* The number's balance (top-ups, what was spent, what's left) is one card; the monthly fee is paid by card, so it stands apart. */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2 p-5">
+      {/* The number's balance: top-ups, what was spent, what's left. The monthly fee is paid by card, so it lives in the header, not here. */}
+      <div>
+        <Card className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', low ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success')}>
@@ -2359,21 +2365,6 @@ export function NumberDetailPage(): JSX.Element {
           </div>
         </Card>
 
-        <Card className="p-5 flex flex-col">
-          <div className="flex items-center gap-3">
-            <span className={cn('h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0', n.status === 'suspended' ? 'bg-danger/15 text-danger' : 'bg-primary/10 text-primary')}>
-              <CalendarClock className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-bold">الرسوم الشهرية</p>
-              <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تُدفع من بطاقتك، لا من رصيد الرقم</p>
-            </div>
-          </div>
-          <p className="text-h2 font-extrabold tabular-nums mt-4">{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
-          <p className={cn('text-[11.5px] mt-auto pt-2', n.status === 'suspended' ? 'text-danger font-semibold' : 'text-muted-light dark:text-muted-dark')}>
-            {!n.renewsAt ? 'يبدأ بعد التفعيل' : n.status === 'suspended' ? `فشل الدفع · ${formatDate(n.renewsAt)}` : `${n.autoRenew ? 'يتجدد تلقائيًا' : 'تجديد يدوي'} · ${formatDate(n.renewsAt)}`}
-          </p>
-        </Card>
       </div>
 
       <Card>
