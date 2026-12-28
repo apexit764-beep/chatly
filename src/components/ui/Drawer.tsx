@@ -8,6 +8,8 @@ interface DrawerProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  /** A short line under the title. */
+  description?: string;
   children: ReactNode;
   side?: 'start' | 'end';
   width?: string;
@@ -17,6 +19,7 @@ export function Drawer({
   open,
   onClose,
   title,
+  description,
   children,
   side = 'start',
   width = 'w-[420px]',
@@ -58,8 +61,11 @@ export function Drawer({
             exit={{ x: offX }}
             transition={{ type: 'tween', duration: 0.25 }}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border-light dark:border-border-dark flex-shrink-0">
-              <h3 className="text-h3 font-semibold">{title}</h3>
+            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border-light dark:border-border-dark flex-shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-h3 font-semibold">{title}</h3>
+                {description && <p className="text-[12px] text-muted-light dark:text-muted-dark leading-relaxed mt-0.5">{description}</p>}
+              </div>
               <button
                 onClick={onClose}
                 className="text-muted-light dark:text-muted-dark hover:text-current p-1 rounded-btn hover:bg-bg-light dark:hover:bg-bg-dark"

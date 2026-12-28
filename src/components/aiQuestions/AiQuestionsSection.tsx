@@ -87,10 +87,7 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
           </span>
         )}
       </button>
-      <Drawer open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" side="end" width="w-[560px]">
-        <p className="text-[12px] text-muted-light dark:text-muted-dark leading-relaxed mb-3">
-          أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
-        </p>
+      <Drawer open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" description="أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة." side="end" width="w-[560px]">
         {current && (
           <AiQuestionsList
             key={current}
