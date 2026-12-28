@@ -43,7 +43,7 @@ import { agentStatusColor, agentStatusLabel } from '@/utils/labels';
 import { timeAgo } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import type { Agent, InvitationStatus } from '@/types';
-import { CallColleagueButton, InternalCallsLogModal } from '@components/internalCalls/InternalCallParts';
+import { CallColleagueButton } from '@components/internalCalls/InternalCallParts';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import { PlanLimitModal } from '@components/billing/PlanLimitModal';
 import { AiAgentsTab } from '@components/team/AiAgentsTab';
@@ -52,7 +52,6 @@ export default function Team(): JSX.Element {
   const allAgents = useDataStore((s) => s.agents);
   // AI agents have their own tab; this list is the people.
   const agents = useMemo(() => allAgents.filter((a) => !a.isAi), [allAgents]);
-  const [callsOpen, setCallsOpen] = useState(false);
   const aiCount = allAgents.length - agents.length;
   const channels = useDataStore((s) => s.channels);
   const departments = useDataStore((s) => s.departments);
@@ -335,7 +334,6 @@ export default function Team(): JSX.Element {
 
   return (
     <div className="p-4 lg:p-6 space-y-5 page-fade">
-      <InternalCallsLogModal open={callsOpen} onClose={() => setCallsOpen(false)} />
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -345,13 +343,6 @@ export default function Team(): JSX.Element {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCallsOpen(true)}
-            className="h-10 px-4 rounded-full border border-border-light dark:border-border-dark text-small font-medium hover:bg-bg-light dark:hover:bg-bg-dark flex items-center gap-2"
-          >
-            <PhoneCall className="h-4 w-4" /> {t('المكالمات الداخلية')}
-          </button>
           <Link
             to="/team/roles"
             className="h-10 px-4 rounded-full border border-border-light dark:border-border-dark text-small font-medium hover:bg-bg-light dark:hover:bg-bg-dark flex items-center gap-2"

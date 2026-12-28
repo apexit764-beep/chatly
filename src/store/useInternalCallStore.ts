@@ -34,6 +34,9 @@ export interface LiveInternalCall {
 interface State {
   call: LiveInternalCall | null;
   log: InternalCallLog[];
+  /** When the signed-in person last opened their call log: missed calls after it are «new». */
+  seenAt: string;
+  markSeen: () => void;
   /** Call a colleague. Returns why not, or null. */
   start: (peerId: string) => string | null;
   /** Demo: a colleague calls the signed-in person. */
@@ -45,6 +48,7 @@ interface State {
 }
 
 const KEY = 'qhub_internal_calls_v1';
+const SEEN_KEY = 'qhub_internal_calls_seen_v1';
 const uid = (): string => `ic_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const now = (): string => new Date().toISOString();
 
@@ -91,6 +95,22 @@ export const useInternalCallStore = create<State>((set, get) => {
   return {
     call: null,
     log: load(),
+    seenAt: (() => {
+      try {
+        return localStorage.getItem(SEEN_KEY) ?? '';
+      } catch {
+        return '';
+      }
+    })(),
+    markSeen: () => {
+      const at = now();
+      set({ seenAt: at });
+      try {
+        localStorage.setItem(SEEN_KEY, at);
+      } catch {
+        /* ignore */
+      }
+    },
     start: (peerId) => {
       if (get().call) return 'لديك مكالمة جارية';
       const peer = useDataStore.getState().agents.find((a) => a.id === peerId);
@@ -127,3 +147,8 @@ export const useInternalCallStore = create<State>((set, get) => {
     toggleMute: () => set((s) => (s.call ? { call: { ...s.call, muted: !s.call.muted } } : s)),
   };
 });
+
+/** Incoming calls the signed-in person missed since they last opened the log. */
+export function newMissed(log: InternalCallLog[], seenAt: string): number {
+  return log.filter((l) => l.direction === 'in' && l.status !== 'answered' && l.at > seenAt).length;
+}
