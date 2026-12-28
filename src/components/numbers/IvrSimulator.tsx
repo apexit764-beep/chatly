@@ -14,7 +14,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
 /**
  * «جرّب القائمة» — a phone that plays the menu and reacts to the keypad, so the client hears the
- * caller's path before going live. Demo: plays the recorded Veda lines (else the browser speaks); live calls use the menu's TTS audio.
+ * caller's path before going live. Demo: plays the lines recorded in Bilal's voice; live calls use the same voice.
  */
 export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact?: boolean }): JSX.Element {
   const name = useTargetName(menu.submenus);

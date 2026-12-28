@@ -213,20 +213,12 @@ export const VOICE_AI = {
   availability: 'available' as VoiceAvailability,
   dialects: ['white', 'gulf', 'egyptian', 'levantine', 'msa'] as VoiceDialect[],
   voices: [
-    // «بلال» (Bilal A, ElevenLabs) speaks every dialect: the default voice everywhere.
+    // «بلال» (Bilal A, ElevenLabs) is the only voice: it speaks every dialect.
     { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'white', isDefault: true },
     { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'gulf', isDefault: true },
     { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'egyptian', isDefault: true },
     { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'levantine', isDefault: true },
     { id: 'v_bilal', name: 'بلال', gender: 'male', dialect: 'msa', isDefault: true },
-    { id: 'v_layla', name: 'ليلى', gender: 'female', dialect: 'gulf', isDefault: false },
-    { id: 'v_fahad', name: 'فهد', gender: 'male', dialect: 'gulf', isDefault: false },
-    { id: 'v_nour', name: 'نور', gender: 'female', dialect: 'egyptian', isDefault: false },
-    { id: 'v_karim', name: 'كريم', gender: 'male', dialect: 'egyptian', isDefault: false },
-    { id: 'v_reem', name: 'ريم', gender: 'female', dialect: 'levantine', isDefault: false },
-    { id: 'v_sami', name: 'سامي', gender: 'male', dialect: 'levantine', isDefault: false },
-    { id: 'v_salma', name: 'سلمى', gender: 'female', dialect: 'msa', isDefault: false },
-    { id: 'v_omar', name: 'عمر', gender: 'male', dialect: 'msa', isDefault: false },
   ] as VoiceOption[],
   maxInstructions: 4000,
   maxCallMinutes: 10,
@@ -434,7 +426,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v9';
+const STORAGE_KEY = 'qhub_numbers_v10';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

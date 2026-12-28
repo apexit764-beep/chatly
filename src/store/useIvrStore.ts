@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { IVR_TEMPLATES, draftIvr, type IvrMenu } from '@/utils/ivr';
 import { VOICE_AI, validVoice } from '@/store/useNumbersStore';
 
-const STORAGE_KEY = 'qhub_ivr_v2';
+const STORAGE_KEY = 'qhub_ivr_v3';
 
 function seed(): IvrMenu[] {
   const main = draftIvr(IVR_TEMPLATES[0], { dialect: 'white', voice: 'v_bilal' });
