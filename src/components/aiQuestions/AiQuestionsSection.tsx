@@ -88,12 +88,12 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
         )}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title="أسئلة تحتاج إجابة" side="end" width="w-[560px]">
-        <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed mb-4">
+        <p className="text-[12px] text-muted-light dark:text-muted-dark leading-relaxed mb-3">
           أسئلة لم يعرف المساعد إجابتها في حساباتك. إجابتك تصل للعميل ويتعلمها المساعد للمرات القادمة.
         </p>
         {accounts.length > 1 && (
-          <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="الحسابات">
-            {accounts.map((c) => {
+          <div className="flex gap-1.5 overflow-x-auto scrollbar-thin pb-2 mb-3 border-b border-border-light dark:border-border-dark" role="tablist" aria-label="الحسابات">
+            {[...accounts].sort((a, b) => access.pendingOn(b.id) - access.pendingOn(a.id)).map((c) => {
               const active = c.id === current;
               const n = access.pendingOn(c.id);
               return (
@@ -104,13 +104,13 @@ export function AiQuestionsHeaderButton(): JSX.Element | null {
                   aria-selected={active}
                   onClick={() => { setChannelId(c.id); setHighlightId(null); }}
                   className={cn(
-                    'h-9 px-3 rounded-full border text-small font-semibold inline-flex items-center gap-2 transition-colors',
+                    'h-8 px-2.5 rounded-full border text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-colors',
                     active ? 'bg-primary border-primary text-white' : 'bg-surface-light dark:bg-surface-dark border-border-light dark:border-border-dark hover:border-primary/40',
                   )}
                 >
-                  <ChannelIcon type={c.type} size={14} />
+                  <ChannelIcon type={c.type} size={14} plain />
                   {c.name}
-                  {n > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">{n}</span>}
+                  {n > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">{n}</span>}
                 </button>
               );
             })}
@@ -154,28 +154,27 @@ function AiQuestionsList({ channelId, highlightId }: { channelId: string; highli
 
   return (
     <>
-      <div className="space-y-4">
-        {/* Wait before hand-over */}
-        <div className="rounded-xl border border-border-light dark:border-border-dark p-3 flex items-end gap-2 flex-wrap">
-          <label className="flex-1 min-w-[200px]">
-            <span className="block text-small font-semibold mb-1">مدة الانتظار قبل التحويل</span>
-            <span className="flex items-center gap-2">
-              <input
-                type="number"
-                min={MIN_WAIT_MINUTES}
-                max={MAX_WAIT_MINUTES}
-                value={wait}
-                onChange={(e) => setWait(e.target.value)}
-                className={cn(
-                  'h-10 w-24 px-3 rounded-lg bg-bg-light dark:bg-bg-dark border text-small tabular-nums focus:outline-none focus:border-primary',
-                  waitValid ? 'border-border-light dark:border-border-dark' : 'border-danger',
-                )}
-              />
-              <span className="text-small text-muted-light dark:text-muted-dark">دقيقة</span>
-            </span>
-            {!waitValid && <span className="block text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</span>}
-          </label>
-          <Button size="sm" onClick={saveWait} disabled={!waitValid || waitNum === waitFor(channelId)}>حفظ</Button>
+      <div className="space-y-3">
+        {/* Wait before hand-over — one line */}
+        <div>
+          <div className="flex items-center gap-2 flex-wrap text-small">
+            <span className="font-semibold">مدة الانتظار قبل التحويل</span>
+            <input
+              type="number"
+              min={MIN_WAIT_MINUTES}
+              max={MAX_WAIT_MINUTES}
+              value={wait}
+              onChange={(e) => setWait(e.target.value)}
+              aria-label="مدة الانتظار قبل التحويل بالدقائق"
+              className={cn(
+                'h-8 w-16 px-2 rounded-lg bg-bg-light dark:bg-bg-dark border text-small tabular-nums text-center focus:outline-none focus:border-primary',
+                waitValid ? 'border-border-light dark:border-border-dark' : 'border-danger',
+              )}
+            />
+            <span className="text-muted-light dark:text-muted-dark">دقيقة</span>
+            <Button size="sm" className="h-8 ms-auto" onClick={saveWait} disabled={!waitValid || waitNum === waitFor(channelId)}>حفظ</Button>
+          </div>
+          {!waitValid && <span className="block text-[11px] text-danger mt-1">أدخل رقمًا من {MIN_WAIT_MINUTES} إلى {MAX_WAIT_MINUTES}.</span>}
         </div>
 
         {/* Filter + search */}
@@ -187,7 +186,7 @@ function AiQuestionsList({ channelId, highlightId }: { channelId: string; highli
                 onClick={() => setFilter(f.key)}
                 aria-pressed={filter === f.key}
                 className={cn(
-                  'h-8 px-3 rounded-md text-[12px] font-semibold transition-colors',
+                  'h-7 px-2.5 rounded-md text-[12px] font-semibold transition-colors',
                   filter === f.key ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current',
                 )}
               >
@@ -195,13 +194,13 @@ function AiQuestionsList({ channelId, highlightId }: { channelId: string; highli
               </button>
             ))}
           </div>
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative flex-1 min-w-[160px]">
             <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light dark:text-muted-dark" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ابحث في الأسئلة"
-              className="h-9 w-full ps-9 pe-3 rounded-lg bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark text-small focus:outline-none focus:border-primary"
+              className="h-8 w-full ps-9 pe-3 rounded-lg bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark text-small focus:outline-none focus:border-primary"
             />
           </div>
         </div>
