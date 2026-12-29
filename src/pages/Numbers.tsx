@@ -406,7 +406,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
       <table className="w-full text-small">
         <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
           <tr>
-            {([['الرقم'], ['النوع', 1], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-2.5 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
+            {([['الرقم'], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-2.5 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -418,7 +418,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
               <tr key={n.id} onClick={() => navigate(`/numbers/${n.id}`)} className="cursor-pointer hover:bg-primary/[0.04] transition-colors">
                 <td className="px-2.5 py-2">
                   <span className="flex items-center gap-2 sm:gap-3">
-                    <span className="h-8 w-8 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} /></span>
+                    <Hint className="h-8 w-8 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0" text={`${c?.nameAr ?? ''} · ${TYPE_LABEL[n.type]}`}><Flag code={c?.code} /></Hint>
                     <span className="min-w-0">
                       <span className="flex items-center gap-0.5 whitespace-nowrap">
                         <Link to={`/numbers/${n.id}`} onClick={(e) => e.stopPropagation()} className="text-body font-bold hover:text-primary"><Ltr>{n.e164}</Ltr></Link>
@@ -436,12 +436,6 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                       </span>
                     </span>
                   </span>
-                </td>
-                <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">
-                  <Hint className="inline-flex items-center gap-1.5" text={`${c?.nameAr ?? ''} · ${TYPE_LABEL[n.type]}`}>
-                    {n.type === 'mobile' ? <Smartphone className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : n.type === 'tollfree' ? <Headphones className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : <MapPin className="h-4 w-4 text-muted-light dark:text-muted-dark" />}
-                    {SHORT_TYPE[n.type]}
-                  </Hint>
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2">
                   <Hint className="inline-flex cursor-help outline-none" text={statusHint[n.status]}><StatusBadge status={n.status} /></Hint>
@@ -738,7 +732,6 @@ function availableRows(country: string, type: NumberType | '', contains: string)
 }
 
 const PAGE = 30;
-const SHORT_TYPE: Record<NumberType, string> = { local: 'أرضي', mobile: 'موبايل', tollfree: 'مجاني 800' };
 /** «+971 50 012 1900»: country code, then the national number in groups of 3–4 for readability. */
 function prettyE164(e164: string, dial?: string): string {
   const cc = dial && e164.startsWith(dial) ? dial : e164.slice(0, 4);
