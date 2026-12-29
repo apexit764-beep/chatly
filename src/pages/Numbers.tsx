@@ -210,7 +210,7 @@ export default function Numbers(): JSX.Element {
         </p>
       </div>
         {canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) && (
-          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> لوحة الاتصال</Button>
+          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> مركز الاتصال</Button>
         )}
       </div>
       {howOpen && numbers.length > 0 && <NumbersBrief />}
@@ -741,7 +741,7 @@ export function NumbersBuyPage(): JSX.Element {
 
 /** Popular countries: the hero's flags and the country cards. */
 const BUY_FEATURED = ['AE', 'EG', 'KW', 'QA', 'BH', 'JO', 'MA', 'SA', 'OM', 'US', 'GB', 'DE', 'CA'];
-const BUY_CSS = `.qn-hero{background:linear-gradient(120deg,#1D4ED8 0%,#2563EB 45%,#3B82F6 100%)}.qn-soft{color:rgba(255,255,255,.85)}.qn-stat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}.qn-flag{width:40px;height:28px;border-radius:6px;box-shadow:0 4px 12px rgba(16,24,40,.25);outline:2px solid rgba(255,255,255,.7)}.qn-row{scrollbar-width:thin}.qn-flag-md{width:40px;height:28px;border-radius:6px;box-shadow:0 1px 3px rgba(16,24,40,.12)}.qn-flag-sm{width:28px;height:20px;border-radius:4px}.qn-card{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),border-color .2s}.qn-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,24,40,.08);border-color:rgba(37,99,235,.4)}.qn-sel{border-color:#2563EB;background:rgba(37,99,235,.05);box-shadow:0 0 0 3px rgba(37,99,235,.15)}.qn-off{opacity:.55;cursor:not-allowed}.qn-h{font-size:1.3rem;line-height:1.4}.qn-num{font-size:1.3rem}.qn-price{font-size:1.15rem}@media (min-width:1024px){.qn-h{font-size:1.55rem}}@media (prefers-reduced-motion:reduce){.qn-card{transition:none}.qn-card:hover{transform:none}}`;
+const BUY_CSS = `.qn-hero{background:linear-gradient(120deg,#1D4ED8 0%,#2563EB 45%,#3B82F6 100%)}.qn-soft{color:rgba(255,255,255,.85)}.qn-stat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}.qn-flag{width:40px;height:28px;border-radius:6px;box-shadow:0 4px 12px rgba(16,24,40,.25);outline:2px solid rgba(255,255,255,.7)}.qn-row{scrollbar-width:thin}.qn-wall{position:absolute;inset-block:0;inset-inline-end:0;width:58%;overflow:hidden;-webkit-mask-image:linear-gradient(to right,#000 30%,transparent 92%);mask-image:linear-gradient(to right,#000 30%,transparent 92%)}.qn-wall-grid{position:absolute;inset-inline-end:-40px;top:50%;width:760px;display:grid;grid-template-columns:repeat(12,1fr);gap:10px;transform:translateY(-50%) rotate(-12deg);opacity:.9}.qn-wall-flag{width:100%;height:auto;aspect-ratio:3/2;border-radius:6px;box-shadow:0 4px 10px rgba(15,23,42,.25);outline:1.5px solid rgba(255,255,255,.55)}@keyframes qnDrift{from{transform:translateY(-50%) rotate(-12deg) translateX(0)}to{transform:translateY(-50%) rotate(-12deg) translateX(-40px)}}.qn-wall-grid{animation:qnDrift 18s ease-in-out infinite alternate}@media (prefers-reduced-motion:reduce){.qn-wall-grid{animation:none}}.qn-flag-md{width:40px;height:28px;border-radius:6px;box-shadow:0 1px 3px rgba(16,24,40,.12)}.qn-flag-sm{width:28px;height:20px;border-radius:4px}.qn-card{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),border-color .2s}.qn-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,24,40,.08);border-color:rgba(37,99,235,.4)}.qn-sel{border-color:#2563EB;background:rgba(37,99,235,.05);box-shadow:0 0 0 3px rgba(37,99,235,.15)}.qn-off{opacity:.55;cursor:not-allowed}.qn-h{font-size:1.3rem;line-height:1.4}.qn-num{font-size:1.3rem}.qn-price{font-size:1.15rem}@media (min-width:1024px){.qn-h{font-size:1.55rem}}@media (prefers-reduced-motion:reduce){.qn-card{transition:none}.qn-card:hover{transform:none}}`;
 
 function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
@@ -770,6 +770,16 @@ function BuyNumbersPanel(): JSX.Element {
   const featured = BUY_FEATURED.map(countryOf).filter((c): c is NumberCountry => !!c && c.offers.length > 0);
   const minAll = Math.min(...withOffers.flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
   const instantCount = withOffers.filter((c) => c.docs.length === 0).length;
+  // Decorative wall of every flag we sell, Arab countries first.
+  const wall = useMemo(() => {
+    const rest = withOffers.map((c) => c.code).filter((c) => !BUY_FEATURED.includes(c) && FLAGS[c]);
+    const out = Array.from({ length: 84 }, (_, i) => rest[i % rest.length]);
+    // The Arab flags sit in the middle rows, on the side the fade leaves fully visible.
+    const spots = [40, 41, 42, 43, 44, 45, 46, 53, 54, 55, 56, 57, 58];
+    BUY_FEATURED.forEach((c, i) => { if (spots[i] !== undefined) out[spots[i]] = c; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const go = (n: 1 | 2 | 3 | 4): void => { setStepNo(n); requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
   const chooseCountry = (code: string): void => {
     if (!code) return;
@@ -800,15 +810,20 @@ function BuyNumbersPanel(): JSX.Element {
   return (
     <div className="space-y-4">
       <style>{BUY_CSS}</style>
-      <section className="qn-hero relative overflow-hidden rounded-card text-white px-5 py-4 lg:px-6 flex flex-col md:flex-row md:items-center gap-4">
-        <div className="flex-1 min-w-0">
-          <p className="qn-h font-extrabold leading-snug">رقم لشركتك في عشرات الدول خلال دقائق</p>
-          <p className="text-small mt-1 qn-soft">{withOffers.length} دولة · {instantCount} بتفعيل فوري · يبدأ من {moneyExact(minAll)} شهريًا</p>
+      <section className="qn-hero relative overflow-hidden rounded-card text-white px-5 py-6 lg:px-7 lg:py-7">
+        <div aria-hidden className="qn-wall hidden md:block">
+          <div className="qn-wall-grid">
+            {wall.map((code, i) => <Flag key={`${code}-${i}`} code={code} className="qn-wall-flag" />)}
+          </div>
         </div>
-        <div className="hidden md:flex items-center gap-1.5 flex-shrink-0">
-          {featured.slice(0, 6).map((c) => (
-            <button key={c.code} type="button" onClick={() => chooseCountry(c.code)} title={c.nameAr} aria-label={`أرقام ${c.nameAr}`} className="p-1 rounded-lg hover:bg-white/15 transition-colors"><Flag code={c.code} className="qn-flag" /></button>
-          ))}
+        <div className="relative max-w-xl">
+          <p className="qn-h font-extrabold leading-snug">رقم لشركتك في عشرات الدول خلال دقائق</p>
+          <p className="text-small mt-1.5 qn-soft">اختر الدولة والرقم المناسب، واستقبل المكالمات والرسائل وردّ عليها من Qhub مباشرة.</p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            {([[String(withOffers.length), 'دولة'], [String(instantCount), 'بتفعيل فوري'], [moneyExact(minAll), 'يبدأ الرقم شهريًا']] as const).map(([v, t]) => (
+              <span key={t} className="qn-stat rounded-xl px-3 py-1.5"><b className="text-body font-extrabold tabular-nums">{v}</b> <span className="text-[12px] qn-soft">{t}</span></span>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -1562,7 +1577,7 @@ function Dialer({
   );
 }
 
-/* ── لوحة الاتصال ───────────────────────────────────────────────────── */
+/* ── مركز الاتصال ───────────────────────────────────────────────────── */
 type PhoneTab = 'keypad' | 'log';
 type CallFilter = 'all' | 'out' | 'in' | 'missed' | 'cancelled';
 const CALL_FILTERS: [CallFilter, string][] = [['all', 'الكل'], ['out', 'صادرة'], ['in', 'واردة'], ['missed', 'لم يُرد عليها'], ['cancelled', 'ملغاة']];
@@ -3424,7 +3439,7 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
   const steps = [
     ['اشترِ رقمًا', 'اختر الدولة ونوع الرقم (محلي أو موبايل أو 800). بعض الدول تطلب مستندات قبل التفعيل.', ShoppingCart],
     ['حدّد مسار المكالمة', 'حدّد من يستقبل المكالمة أولًا: فريقك، أو قائمة صوتية، أو المساعد الصوتي، ثم من تُحوَّل إليه.', Workflow],
-    ['اتصل واستقبل', 'من زر «لوحة الاتصال» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
+    ['اتصل واستقبل', 'من زر «مركز الاتصال» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
   ] as const;
   return (
     <div className="space-y-5">
@@ -3502,7 +3517,7 @@ function CustomerSearch({ onPick }: { onPick: (e164: string) => void }): JSX.Ele
 const SOFT_TABS: [SoftphoneTab, string, typeof Grid3x3][] = [['keypad', 'لوحة المفاتيح', Grid3x3], ['log', 'السجل', History], ['team', 'الزملاء', Users]];
 
 /**
- * «لوحة الاتصال»: one dialer for the whole app, opened from the top bar or any «اتصال» button. Calls go out from
+ * «مركز الاتصال»: one dialer for the whole app, opened from the top bar or any «اتصال» button. Calls go out from
  * the number picked at the top and its balance pays; «الزملاء» are free browser-to-browser calls. Someone
  * without access to the numbers gets the colleagues only.
  */
@@ -3517,7 +3532,7 @@ export function SoftphoneDrawer(): JSX.Element {
   const tabs = lines.length ? SOFT_TABS : SOFT_TABS.filter(([k]) => k === 'team');
   const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : 'team';
   return (
-    <Drawer open={open} onClose={close} side="end" title="لوحة الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو بزملائك مجانًا.'} width="w-full sm:w-[420px]">
+    <Drawer open={open} onClose={close} side="end" title="مركز الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو بزملائك مجانًا.'} width="w-full sm:w-[420px]">
       <div className="space-y-4">
         {tabs.length > 1 && (
           <div role="tablist" className="grid grid-cols-3 border-b border-border-light dark:border-border-dark -mx-5 px-5">

@@ -5,7 +5,7 @@ import { useSoftphoneStore } from '@/store/useSoftphoneStore';
 const SoftphoneDrawer = lazy(() => import('@/pages/Numbers').then((m) => ({ default: m.SoftphoneDrawer })));
 
 /**
- * The phone panel, mounted once for the whole app. It opens from «لوحة الاتصال» on the numbers page, any «اتصال»
+ * The phone panel, mounted once for the whole app. It opens from «مركز الاتصال» on the numbers page, any «اتصال»
  * button, or «اتصل بزميل» in the account menu; it stays mounted after the first open so it slides closed.
  */
 export function SoftphoneHost(): JSX.Element | null {

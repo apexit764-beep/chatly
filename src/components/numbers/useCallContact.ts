@@ -6,7 +6,7 @@ import { useSoftphoneStore } from '@/store/useSoftphoneStore';
 export const toE164 = (phone: string): string => `+${phone.replace(/\D/g, '')}`;
 
 /**
- * «اتصال» next to a customer's phone (contacts, conversation): opens «لوحة الاتصال» with their number
+ * «اتصال» next to a customer's phone (contacts, conversation): opens «مركز الاتصال» with their number
  * filled in. null when this person can't call or the client has no number that can.
  */
 export function useCallContact(): ((phone: string) => void) | null {
