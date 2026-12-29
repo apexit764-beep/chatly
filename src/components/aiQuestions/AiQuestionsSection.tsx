@@ -363,18 +363,28 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
       {open && !pending && !editing && q.answer && (
         <div className="mt-3 rounded-lg bg-success/5 border border-success/20 p-3">
           <p className="text-small leading-relaxed whitespace-pre-line">{q.answer}</p>
-          <div className="mt-2 flex items-center gap-2 flex-wrap">
+          <div className="mt-2 flex items-center gap-1 flex-wrap">
             <span className="flex-1 text-[11px] text-muted-light dark:text-muted-dark">
               أجاب {q.answeredBy} · {q.answeredAt ? timeAgo(q.answeredAt) : ''}
             </span>
-            <Button size="sm" variant="ghost" onClick={() => { setDraft(q.answer ?? ''); setEditing(true); setOpen(true); }}>
-              <Pencil className="h-3.5 w-3.5" />
-              تعديل
-            </Button>
-            <Button size="sm" variant="ghost" className="text-danger" onClick={() => { void remove(); }}>
-              <Trash2 className="h-3.5 w-3.5" />
-              حذف الإجابة
-            </Button>
+            <button
+              type="button"
+              onClick={() => { setDraft(q.answer ?? ''); setEditing(true); setOpen(true); }}
+              title="تعديل الإجابة"
+              aria-label="تعديل الإجابة"
+              className="h-8 w-8 rounded-full inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-primary/10 hover:text-primary transition-colors"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { void remove(); }}
+              title="حذف الإجابة"
+              aria-label="حذف الإجابة"
+              className="h-8 w-8 rounded-full inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-danger/10 hover:text-danger transition-colors"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
