@@ -202,7 +202,7 @@ export default function Numbers(): JSX.Element {
         </p>
       </div>
         {canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) && (
-          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> الهاتف</Button>
+          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> لوحة الاتصال</Button>
         )}
       </div>
       {howOpen && numbers.length > 0 && <NumbersBrief />}
@@ -3266,7 +3266,7 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
   const steps = [
     ['اشترِ رقمًا', 'اختر الدولة ونوع الرقم (محلي أو موبايل أو 800). بعض الدول تطلب مستندات قبل التفعيل.', ShoppingCart],
     ['حدّد مسار المكالمة', 'من يرد أولًا: فريقك مباشرة، أو قائمة صوتية، أو المساعد الصوتي — ومن يستلم بعدها.', Workflow],
-    ['اتصل واستقبل', 'من زر «الهاتف» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
+    ['اتصل واستقبل', 'من زر «لوحة الاتصال» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
   ] as const;
   return (
     <div className="space-y-5">
@@ -3299,7 +3299,7 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
 const SOFT_TABS: [SoftphoneTab, string, typeof Grid3x3][] = [['keypad', 'لوحة المفاتيح', Grid3x3], ['log', 'السجل', History], ['team', 'الزملاء', Users]];
 
 /**
- * «الهاتف»: one phone for the whole app, opened from the top bar or any «اتصال» button. Calls go out from
+ * «لوحة الاتصال»: one dialer for the whole app, opened from the top bar or any «اتصال» button. Calls go out from
  * the number picked at the top and its balance pays; «الزملاء» are free browser-to-browser calls. Someone
  * without access to the numbers gets the colleagues only.
  */
@@ -3313,7 +3313,7 @@ export function SoftphoneDrawer(): JSX.Element {
   const tabs = lines.length ? SOFT_TABS : SOFT_TABS.filter(([k]) => k === 'team');
   const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : 'team';
   return (
-    <Drawer open={open} onClose={close} side="end" title="الهاتف" description={busy ? 'مكالمة جارية — أنهِها لإغلاق الهاتف.' : 'اتصل من أرقامك، أو كلّم زملاءك مجانًا.'} width="w-full sm:w-[420px]">
+    <Drawer open={open} onClose={close} side="end" title="لوحة الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو كلّم زملاءك مجانًا.'} width="w-full sm:w-[420px]">
       <div className="space-y-4">
         {tabs.length > 1 && (
           <div role="tablist" className="grid grid-cols-3 border-b border-border-light dark:border-border-dark -mx-5 px-5">

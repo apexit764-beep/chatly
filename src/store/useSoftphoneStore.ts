@@ -18,7 +18,7 @@ interface SoftphoneState {
   close: () => void;
 }
 
-/** «الهاتف» in the top bar: dial from a number, its call history, and free calls to colleagues. */
+/** «لوحة الاتصال»: dial from a number, its call history, and free calls to colleagues. */
 export const useSoftphoneStore = create<SoftphoneState>((set, get) => ({
   open: false,
   tab: 'keypad',
