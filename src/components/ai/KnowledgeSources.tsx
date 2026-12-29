@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, ClipboardList, Link2, ListChecks, Loader2, Lock, MessagesSquare, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
-import { Button, Drawer, Hint, useConfirm } from '@components/ui';
+import { Button, Drawer, Hint, Modal, useConfirm } from '@components/ui';
 import { useAiKnowledgeStore } from '@/store/useAiKnowledgeStore';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/utils/cn';
@@ -173,16 +173,18 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
           )
           : <HistoryStep phase={hist} account={account} months={months} setMonths={(m) => { setMonths(m); if (hist === 'done') setHist('setup'); }} volumeOf={(m) => conversationsIn(accId, m) - (accId && !imported ? DEMO_IMPORTED[accId] ?? 0 : 0)} imported={imported} drafts={drafts.filter((d) => d.src === 'history')} patch={patch} onRerun={analyse} />)}
         {cur === 'interview' && <InterviewStep scope={scope} onChange={(items) => put('interview', items)} />}
-        {cur === 'link' && <LinksStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'link')} onFound={(f) => setDrafts((ds) => [...ds, ...f.filter((i) => !known(i.q)).map((i) => ({ ...i, id: did(), src: 'link' as const, pick: true }))])} patch={patch} />}
+        {cur === 'link' && <LinksStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'link')} onFound={(f) => setDrafts((ds) => [...ds, ...f.filter((i) => !known(i.q)).map((i) => ({ ...i, id: did(), src: 'link' as const, pick: true }))])} onRemove={(id) => setDrafts((ds) => ds.filter((d) => d.id !== id))} />}
         {cur === 'review' && (drafts.length === 0
           ? <p className="text-small text-muted-light dark:text-muted-dark text-center py-12">لم تولّد أي معرفة بعد. ارجع إلى أحد المصادر، أو أغلق النافذة.</p>
           : (
             <div className="space-y-5">
-              <p className="text-small text-muted-light dark:text-muted-dark">راجع كل ما وجدناه، وعدّل الإجابات أو ألغِ تحديد ما لا تريده. يُضاف المحدد في آخر «معرفة الشركة».</p>
+              <p className="text-small text-muted-light dark:text-muted-dark">راجع كل ما جمعناه قبل إضافته في آخر «معرفة الشركة». يمكنك إلغاء تحديد ما وجدناه في المحادثات، أو إزالة أي معلومة.</p>
               {(['history', 'interview', 'link'] as const).filter((s2) => countOf(s2)).map((s2) => (
                 <section key={s2} className="space-y-2">
                   <h4 className="text-[12px] font-bold text-muted-light dark:text-muted-dark flex items-center gap-1.5">{(() => { const I = SOURCE_META[s2].Icon; return <I className="h-3.5 w-3.5" />; })()}{SOURCE_META[s2].label}</h4>
-                  <DraftList drafts={drafts.filter((d) => d.src === s2)} patch={patch} />
+                  {s2 === 'history'
+                    ? <DraftList drafts={drafts.filter((d) => d.src === s2)} patch={patch} />
+                    : <ApprovedList drafts={drafts.filter((d) => d.src === s2)} onRemove={(id) => setDrafts((ds) => ds.filter((d) => d.id !== id))} />}
                 </section>
               ))}
             </div>
@@ -206,6 +208,24 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
         )}
       </div>
     </div>
+  );
+}
+
+/** Knowledge already approved: shown as is, with a remove button. */
+function ApprovedList({ drafts, onRemove }: { drafts: Draft[]; onRemove: (id: string) => void }): JSX.Element {
+  return (
+    <ul className="rounded-xl border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
+      {drafts.map((d) => (
+        <li key={d.id} className="flex items-start gap-2 px-3 py-2.5">
+          <Check className="h-4 w-4 text-success flex-shrink-0 mt-0.5" />
+          <span className="min-w-0 flex-1">
+            <b className="text-small block">{d.q}</b>
+            <span className="text-[12px] text-muted-light dark:text-muted-dark whitespace-pre-line">{d.a}</span>
+          </span>
+          <button type="button" onClick={() => onRemove(d.id)} title="إزالة" aria-label={`إزالة: ${d.q}`} className="h-7 w-7 rounded-full text-muted-light hover:text-danger hover:bg-danger/5 inline-flex items-center justify-center flex-shrink-0"><X className="h-3.5 w-3.5" /></button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -275,7 +295,7 @@ function InterviewStep({ scope, onChange }: { scope: string; onChange: (items: {
   const answered = INTERVIEW.filter((q) => answers[q.id]?.trim()).length;
   return (
     <div className="space-y-4">
-      <p className="text-small text-muted-light dark:text-muted-dark">أجب عمّا تريد واترك الباقي فارغًا. ({answered} من {INTERVIEW.length})</p>
+      <p className="text-small text-muted-light dark:text-muted-dark">أجب عمّا تريد. ما تجيب عنه يُعتمد، والأسئلة الفارغة تُتخطّى ولا تُضاف. ({answered} من {INTERVIEW.length})</p>
       {INTERVIEW.map((q, i) => (
         <label key={q.id} className="block">
           <span className="text-small font-bold block mb-1.5">{i + 1}. {q.q}</span>
@@ -286,13 +306,21 @@ function InterviewStep({ scope, onChange }: { scope: string; onChange: (items: {
   );
 }
 
-function LinksStep({ scope, known, drafts, onFound, patch }: { scope: string; known: (q: string) => boolean; drafts: Draft[]; onFound: (f: { q: string; a: string }[]) => void; patch: (id: string, p: Partial<Draft>) => void }): JSX.Element {
+function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string; known: (q: string) => boolean; drafts: Draft[]; onFound: (f: { q: string; a: string }[]) => void; onRemove: (id: string) => void }): JSX.Element {
   const links = useAiKnowledgeStore((s) => s.links.filter((l) => l.scope === scope));
   const [url, setUrl] = useState('');
   const [err, setErr] = useState('');
   const { confirm } = useConfirm();
   const st = useAiKnowledgeStore.getState();
-  void known;
+  // After a page is read, what we found waits in a popup for the user to approve.
+  const [review, setReview] = useState<{ url: string; drafts: Draft[] } | null>(null);
+  const approve = (): void => {
+    if (!review) return;
+    onFound(review.drafts.filter((d) => d.pick && d.a.trim()).map(({ q, a }) => ({ q, a })));
+    setReview(null);
+  };
+  const reviewPatch = (id: string, p: Partial<Draft>): void => setReview((r) => (r ? { ...r, drafts: r.drafts.map((d) => (d.id === id ? { ...d, ...p } : d)) } : r));
+  const approvable = review?.drafts.filter((d) => d.pick && d.a.trim()).length ?? 0;
 
   const read = (u: string, id?: string): void => {
     const linkId = id ?? st.addLink(scope, u);
@@ -300,7 +328,8 @@ function LinksStep({ scope, known, drafts, onFound, patch }: { scope: string; kn
     window.setTimeout(() => {
       if (/fail|localhost/.test(u)) { st.setLink(linkId, { status: 'failed' }); return; }
       st.setLink(linkId, { status: 'done', readAt: new Date().toISOString() });
-      onFound(readPage(u));
+      const found = readPage(u).filter((f) => !known(f.q));
+      setReview({ url: u, drafts: found.map((f) => ({ ...f, id: did(), src: 'link' as const, pick: true })) });
     }, 1500);
   };
   const add = (): void => {
@@ -345,7 +374,30 @@ function LinksStep({ scope, known, drafts, onFound, patch }: { scope: string; kn
           ))}
         </ul>
       )}
-      {drafts.length > 0 && <><p className="text-small text-muted-light dark:text-muted-dark">ما وجدناه في الروابط:</p><DraftList drafts={drafts} patch={patch} /></>}
+      {drafts.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-small font-semibold flex items-center gap-1.5"><Check className="h-4 w-4 text-success" /> اعتمدت {drafts.length} معلومة من الروابط</p>
+          <ApprovedList drafts={drafts} onRemove={onRemove} />
+        </div>
+      )}
+      {review && (
+        <Modal
+          open
+          onClose={() => setReview(null)}
+          title={`ما وجدناه في ${hostOf(review.url)}`}
+          size="lg"
+          footer={<><Button variant="ghost" onClick={() => setReview(null)}>تجاهل</Button><Button disabled={!approvable} onClick={approve}>اعتماد ({approvable})</Button></>}
+        >
+          {review.drafts.length === 0
+            ? <p className="text-small text-muted-light dark:text-muted-dark text-center py-8">لم نجد في هذه الصفحة معلومات جديدة. كل ما فيها موجود في معرفة الشركة.</p>
+            : (
+              <div className="space-y-3">
+                <p className="text-small text-muted-light dark:text-muted-dark">راجع ما وجدناه، وعدّل الإجابات أو ألغِ تحديد ما لا تريده. يُعتمد المحدد فقط.</p>
+                <DraftList drafts={review.drafts} patch={reviewPatch} />
+              </div>
+            )}
+        </Modal>
+      )}
     </div>
   );
 }
