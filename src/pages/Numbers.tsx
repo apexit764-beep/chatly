@@ -46,7 +46,7 @@ import {
   CalendarClock,
   Send,
 } from 'lucide-react';
-import { Button, Card, DateRangePicker, Drawer, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
+import { Button, Card, DateRangePicker, Drawer, Hint, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
 import {
   CAP_LABEL,
   DOC_LABEL,
@@ -333,6 +333,14 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   const missedTotal = numbers.reduce((t, n) => t + missedOf(n.id), 0);
   const needsAction = (n: OwnedNumber): boolean => ['payment_failed', 'pending_docs', 'pending_payment'].includes(n.status) || (isLive(n) && isLowBalance(n));
   const actionCount = numbers.filter(needsAction).length;
+  const balanceHint = (n: OwnedNumber): string | undefined => !isLive(n) ? undefined : n.balance < minMinuteUsd() ? 'الرصيد لا يكفي لدقيقة واحدة — المكالمات والرسائل متوقفة حتى تشحن.' : isLowBalance(n) ? 'الرصيد منخفض — اشحنه حتى لا تتوقف المكالمات والرسائل.' : undefined;
+  const statusHint: Partial<Record<OwnedNumber['status'], string>> = {
+    payment_failed: 'لم نستطع خصم الاشتراك الشهري من بطاقتك. نعيد المحاولة تلقائيًا، أو اضغط «ادفع» حتى لا يتوقف الرقم.',
+    pending_payment: 'اعتُمدت المستندات — ادفع الاشتراك الشهري الأول لتفعيل الرقم.',
+    pending_docs: 'ارفع المستندات المطلوبة لهذه الدولة حتى نراجعها.',
+    in_review: 'نراجع المستندات الآن، وسنُعلمك فور اعتمادها.',
+    ended: 'انتهى الإيجار ورجع الرقم للمزوّد. سجل المكالمات والحركات محفوظ.',
+  };
   if (numbers.length === 0) {
     return (
       <div className="py-12 text-center">
@@ -407,7 +415,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                         <Link to={`/numbers/${n.id}`} onClick={(e) => e.stopPropagation()} className="text-body font-bold hover:text-primary"><Ltr>{n.e164}</Ltr></Link>
                         <CopyNumber e164={n.e164} className="hidden sm:inline-flex h-7 w-7" />
                         {missedOf(n.id) > 0 && (
-                          <Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} title={`${missedOf(n.id)} ${missedOf(n.id) > 2 && missedOf(n.id) < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام`} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link>
+                          <Hint className="inline-flex" text={`${missedOf(n.id)} ${missedOf(n.id) > 2 && missedOf(n.id) < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام — اضغط لعرضها`}><Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link></Hint>
                         )}
                       </span>
                       <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[14rem]">{n.label}</span>
@@ -422,7 +430,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
                 <td className="hidden md:table-cell px-2.5 py-2">
-                  <StatusBadge status={n.status} />
+                  <Hint className="inline-flex cursor-help outline-none" text={statusHint[n.status]}><StatusBadge status={n.status} /></Hint>
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2 max-w-[16rem]">
                   <span className="inline-flex items-center gap-1.5">
@@ -432,12 +440,14 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 </td>
                 <td className={cn('px-2.5 py-2 whitespace-nowrap font-semibold tabular-nums', low ? 'text-danger' : lowSoon && 'text-warning')}>
                   <span className="inline-flex items-center gap-1.5">
-                    {(low || lowSoon) && <span title={low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'}><AlertTriangle className="h-3.5 w-3.5" /></span>}
-                    {moneyExact(n.balance)}
+                    <Hint text={balanceHint(n)}>
+                      {(low || lowSoon) && <AlertTriangle className="h-3.5 w-3.5" />}
+                      {moneyExact(n.balance)}
+                    </Hint>
                   </span>
                 </td>
                 <td className={cn('hidden md:table-cell px-2.5 py-2 whitespace-nowrap', n.status === 'payment_failed' && 'text-danger')}>
-                  {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : n.renewsAt ? <span title={n.status === 'payment_failed' ? 'لم يُجدَّد — فشل الدفع' : undefined}>{formatDate(n.renewsAt)}</span> : '—'}
+                  {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : n.renewsAt ? <Hint text={n.status === 'payment_failed' ? statusHint.payment_failed : undefined}>{formatDate(n.renewsAt)}</Hint> : '—'}
                 </td>
                 <td className="ps-0 pe-2 sm:px-2.5 py-2" onClick={(e) => e.stopPropagation()}>
                   <span className="flex flex-col sm:flex-row items-center justify-end gap-2">

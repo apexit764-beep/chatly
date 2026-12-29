@@ -14,6 +14,7 @@ export { EmptyState } from './EmptyState';
 export { Card } from './Card';
 export { StatCard } from './StatCard';
 export { InfoTip } from './InfoTip';
+export { Hint } from './Hint';
 export { ChannelIcon, channelLabel, channelColor } from './ChannelIcon';
 export { DataTable, Pager } from './DataTable';
 export type { Column } from './DataTable';
