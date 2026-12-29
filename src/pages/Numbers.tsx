@@ -373,25 +373,25 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
           </Select>
         </div>
         {(view !== 'all' || q.trim()) && <button type="button" onClick={() => { setView('all'); setQ(''); }} className="text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}
+        {actionCount > 0 && view !== 'action' && (
+          <Hint text="أرقام تحتاج دفعًا أو شحنًا أو مستندات. اضغط لعرضها.">
+            <button type="button" onClick={() => setView('action')} className="h-8 px-2.5 rounded-lg bg-danger/5 border border-danger/20 text-[12px] font-semibold text-danger inline-flex items-center gap-1.5 hover:bg-danger/10">
+              <AlertTriangle className="h-3.5 w-3.5" /> {actionCount} تحتاج إجراء
+            </button>
+          </Hint>
+        )}
+        {missedTotal > 0 && (
+          <Hint text="مكالمات فائتة خلال آخر 7 أيام. اضغط لعرضها في سجل المكالمات.">
+            <button type="button" onClick={() => navigate('/numbers?tab=log&filter=missed')} className="h-8 px-2.5 rounded-lg bg-warning/5 border border-warning/25 text-[12px] font-semibold text-warning inline-flex items-center gap-1.5 hover:bg-warning/10">
+              <PhoneMissed className="h-3.5 w-3.5" /> {missedTotal} فائتة
+            </button>
+          </Hint>
+        )}
         <span className="ms-auto inline-flex items-center gap-2 text-small text-muted-light dark:text-muted-dark">
           <Wallet className="h-4 w-4 text-success" /> مجموع الأرصدة
           <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(numbers.reduce((t, n) => t + n.balance, 0))}</b>
         </span>
       </div>
-      {(actionCount > 0 || missedTotal > 0) && view === 'all' && !q.trim() && (
-        <div className="flex flex-wrap gap-2">
-          {actionCount > 0 && (
-            <button type="button" onClick={() => setView('action')} className="h-8 px-3 rounded-lg bg-danger/5 border border-danger/20 text-[12.5px] text-danger inline-flex items-center gap-1.5 hover:bg-danger/10">
-              <AlertTriangle className="h-3.5 w-3.5" /> {actionCount} {actionCount > 2 && actionCount < 11 ? 'أرقام تحتاج' : 'رقم يحتاج'} إجراء — دفع أو شحن أو مستندات <span className="font-bold">عرضها</span>
-            </button>
-          )}
-          {missedTotal > 0 && (
-            <button type="button" onClick={() => navigate('/numbers?tab=log&filter=missed')} className="h-8 px-3 rounded-lg bg-warning/5 border border-warning/25 text-[12.5px] text-warning inline-flex items-center gap-1.5 hover:bg-warning/10">
-              <PhoneMissed className="h-3.5 w-3.5" /> {missedTotal} {missedTotal > 2 && missedTotal < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام <span className="font-bold">عرضها</span>
-            </button>
-          )}
-        </div>
-      )}
       {list.length === 0 ? <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد أرقام مطابقة.</p> : (
     <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
       <table className="w-full text-small">
@@ -3193,13 +3193,14 @@ function NumbersReports(): JSX.Element {
   const answeredCalls = calls.filter((l) => l.status === 'completed').length;
   const cost = logs.reduce((a, l) => a + l.costUsd, 0);
   const rate = inbound.length ? Math.round((answeredIn.length / inbound.length) * 100) : 0;
-  const kpis: [string, string, string, string][] = [
-    ['المكالمات', String(calls.length), `${inbound.length} واردة · ${calls.length - inbound.length} صادرة`, 'text-primary'],
-    ['نسبة الرد', `${rate}%`, `${answeredIn.length} من ${inbound.length} واردة`, rate >= 80 ? 'text-success' : 'text-warning'],
-    ['الفائتة', String(missed.length), `${missed.filter((l) => l.voicemail).length} تركت بريدًا صوتيًا`, missed.length ? 'text-danger' : 'text-success'],
-    ['متوسط المكالمة', answeredCalls ? dur(Math.round(talk / answeredCalls)) : '—', `إجمالي ${dur(talk)}`, 'text-primary'],
-    ['التكلفة', moneyExact(cost), 'مكالمات ورسائل وتسجيل', 'text-primary'],
+  const kpis: { k: string; v: string; sub: string; Icon: typeof PhoneCall; tone: 'primary' | 'success' | 'warning' | 'danger' }[] = [
+    { k: 'المكالمات', v: String(calls.length), sub: `${inbound.length} واردة · ${calls.length - inbound.length} صادرة`, Icon: PhoneCall, tone: 'primary' },
+    { k: 'نسبة الرد', v: `${rate}%`, sub: `${answeredIn.length} من ${inbound.length} واردة`, Icon: PhoneIncoming, tone: rate >= 80 ? 'success' : 'warning' },
+    { k: 'الفائتة', v: String(missed.length), sub: `${missed.filter((l) => l.voicemail).length} تركت بريدًا صوتيًا`, Icon: PhoneMissed, tone: missed.length ? 'danger' : 'success' },
+    { k: 'متوسط المكالمة', v: answeredCalls ? dur(Math.round(talk / answeredCalls)) : '—', sub: `إجمالي ${dur(talk)}`, Icon: History, tone: 'primary' },
+    { k: 'التكلفة', v: moneyExact(cost), sub: 'مكالمات ورسائل وتسجيل', Icon: Wallet, tone: 'primary' },
   ];
+  const toneCls = { primary: 'bg-primary/10 text-primary', success: 'bg-success/10 text-success', warning: 'bg-warning/10 text-warning', danger: 'bg-danger/10 text-danger' };
   // Older calls have no agent on them: a person-answered call counts for the number's first agent.
   const agentOf = (l: CommLog): string | undefined => l.agentId ?? (l.ai || l.ivr || l.allBusy ? undefined : numbers.find((x) => x.id === l.numberId)?.route.id);
   const byAgent = staff.filter((a) => !a.isAi).map((a) => {
@@ -3225,11 +3226,14 @@ function NumbersReports(): JSX.Element {
         </div>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        {kpis.map(([k, v, sub, tone]) => (
-          <div key={k} className="rounded-xl border border-border-light dark:border-border-dark p-4">
-            <p className="text-[12px] text-muted-light dark:text-muted-dark">{k}</p>
-            <p className={cn('text-h2 font-extrabold tabular-nums mt-1', tone)}>{v}</p>
-            <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5">{sub}</p>
+        {kpis.map(({ k, v, sub, Icon, tone }) => (
+          <div key={k} className="rounded-xl border border-border-light dark:border-border-dark p-4 flex items-start gap-3">
+            <span className={cn('h-10 w-10 rounded-lg flex items-center justify-center flex-shrink-0', toneCls[tone])}><Icon className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">{k}</p>
+              <p className="text-[22px] leading-7 font-extrabold tabular-nums text-text-light dark:text-text-dark">{v}</p>
+              <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-0.5 truncate">{sub}</p>
+            </div>
           </div>
         ))}
       </div>
