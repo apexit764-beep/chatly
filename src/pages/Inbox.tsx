@@ -74,6 +74,7 @@ import {
 import { ContactTypeTip } from '@components/contacts/ContactTypeTip';
 import { ExternalSearch } from '@/components/integrations/ExternalSearch';
 import { usePermission } from '@/hooks/usePermission';
+import { useCallContact } from '@/components/numbers/useCallContact';
 import { useDataStore, RATING_SENT_PREVIEW } from '@/store/useDataStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useInboxStore } from '@/store/useInboxStore';
@@ -163,6 +164,7 @@ export default function Inbox(): JSX.Element {
   const [transferOpen, setTransferOpen] = useState(false);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [callModalOpen, setCallModalOpen] = useState(false);
+  const callContact = useCallContact();
   const [callState, setCallState] = useState<'idle' | 'calling' | 'connected'>('idle');
   const [callTimer, setCallTimer] = useState(0);
   const callTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -796,7 +798,7 @@ export default function Inbox(): JSX.Element {
               {/* Call button */}
               {selectedContact.phone && (
                 <button
-                  onClick={() => setCallModalOpen(true)}
+                  onClick={() => (callContact ? callContact(selectedContact.phone) : setCallModalOpen(true))}
                   className="h-8 w-8 rounded-full hover:bg-green-50 dark:hover:bg-green-900/20 flex items-center justify-center text-green-600 dark:text-green-400 transition-colors"
                   title={t('اتصال صوتي')}
                   aria-label={t('اتصال صوتي')}

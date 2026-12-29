@@ -17,6 +17,7 @@ import {
   UserCog,
   Power,
   RefreshCw,
+  Phone,
 } from 'lucide-react';
 import {
   Avatar,
@@ -37,6 +38,7 @@ import {
 import { ContactTypeHelp, ContactTypeTip } from '@components/contacts/ContactTypeTip';
 import { useDataStore } from '@/store/useDataStore';
 import { Can } from '@/hooks/usePermission';
+import { useCallContact } from '@/components/numbers/useCallContact';
 import { useUIStore } from '@/store/useUIStore';
 import { contactTypeColor, contactTypeLabel } from '@/utils/labels';
 import { formatDate, formatPhone, timeAgo } from '@/utils/format';
@@ -73,6 +75,7 @@ export default function Contacts(): JSX.Element {
   const contacts = useDataStore((s) => s.contacts);
   const conversations = useDataStore((s) => s.conversations);
   const agents = useDataStore((s) => s.agents);
+  const callContact = useCallContact();
   const currentUserId = useDataStore((s) => s.currentUserId);
   const addContact = useDataStore((s) => s.addContact);
   const updateContact = useDataStore((s) => s.updateContact);
@@ -306,9 +309,14 @@ export default function Contacts(): JSX.Element {
       },
     },
     {
-      key: 'actions', header: '', sortable: false, width: '110px', align: 'end',
+      key: 'actions', header: '', sortable: false, width: callContact ? '146px' : '110px', align: 'end',
       cell: (r) => (
         <div className="flex items-center gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
+          {callContact && r.phone && r.phone.replace(/\D/g, '').length > 6 && (
+            <button onClick={() => callContact(r.phone)} className="h-8 w-8 rounded-full hover:bg-success/10 text-muted-light dark:text-muted-dark hover:text-success flex items-center justify-center" title={t('اتصال')} aria-label={`${t('اتصال')} ${r.name}`}>
+              <Phone className="h-4 w-4" />
+            </button>
+          )}
           <button onClick={() => setActivityLogTarget(r)} className="h-8 w-8 rounded-full hover:bg-bg-light dark:hover:bg-bg-dark text-muted-light dark:text-muted-dark hover:text-info flex items-center justify-center" title={t('سجل الأنشطة')}>
             <History className="h-4 w-4" />
           </button>

@@ -1498,6 +1498,7 @@ function PhonePanel({ numberId, initialTo, tab, onTab }: { numberId: string; ini
 
         {tab === 'keypad' ? (
           <div className="space-y-3">
+            {!busy && <CustomerSearch onPick={(e164) => setTo(e164)} />}
             <div className="text-center">
               <input
                 value={to}
@@ -1508,6 +1509,7 @@ function PhonePanel({ numberId, initialTo, tab, onTab }: { numberId: string; ini
                 onChange={(e) => setTo(e.target.value)}
                 className="w-full bg-transparent text-center text-[26px] font-bold tabular-nums tracking-wide outline-none placeholder:text-muted-light/50"
               />
+              {valid && nameOf(toClean) && <p className="text-small font-bold -mt-1">{nameOf(toClean)}</p>}
               <p className={cn('text-[12px] h-5', valid ? 'text-primary font-semibold' : 'text-muted-light dark:text-muted-dark')}>
                 {busy
                   ? phase === 'ringing' ? 'جارٍ الاتصال…' : `المكالمة جارية · ${dur(secs)} · ≈ ${rateMoney(live)}`
@@ -3295,6 +3297,51 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
   );
 }
 
+/** «اختر عميلًا»: search the saved contacts by name or number and put their phone on the keypad. */
+function CustomerSearch({ onPick }: { onPick: (e164: string) => void }): JSX.Element {
+  const contacts = useDataStore((s) => s.contacts);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const term = q.trim().toLowerCase();
+  const digits = q.replace(/\D/g, '');
+  const hits = !term ? [] : contacts
+    .filter((c) => c.phone && c.phone.replace(/\D/g, '').length > 6)
+    .filter((c) => c.name.toLowerCase().includes(term) || (digits.length >= 2 && c.phone.replace(/\D/g, '').includes(digits)))
+    .slice(0, 6);
+  return (
+    <div className="relative">
+      <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
+      <input
+        value={q}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        placeholder="ابحث عن عميل بالاسم أو الرقم"
+        aria-label="ابحث عن عميل"
+        className="w-full h-10 rounded-xl border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary"
+      />
+      {open && term && (
+        <div className="absolute z-30 inset-x-0 top-full mt-1 rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-surface-dark shadow-card-hover overflow-hidden">
+          {hits.length === 0 ? (
+            <p className="px-3 py-3 text-small text-muted-light dark:text-muted-dark">لا يوجد عميل بهذا الاسم أو الرقم.</p>
+          ) : hits.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { onPick(`+${c.phone.replace(/\D/g, '')}`); setQ(''); setOpen(false); }}
+              className="w-full flex items-center justify-between gap-3 px-3 py-2 text-start hover:bg-bg-light dark:hover:bg-bg-dark"
+            >
+              <span className="text-small font-semibold truncate">{c.name}</span>
+              <span className="text-[12px] text-muted-light dark:text-muted-dark tabular-nums flex-shrink-0" dir="ltr">{c.phone}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── الهاتف (الشريط العلوي) ─────────────────────────────────────────── */
 const SOFT_TABS: [SoftphoneTab, string, typeof Grid3x3][] = [['keypad', 'لوحة المفاتيح', Grid3x3], ['log', 'السجل', History], ['team', 'الزملاء', Users]];
 
@@ -3309,7 +3356,8 @@ export function SoftphoneDrawer(): JSX.Element {
   const canUse = usePermission().has('numbers.use');
   const callable = numbers.filter((n) => isLive(n) && n.caps.includes('voice'));
   const lines = canUse ? callable : [];
-  const from = lines.find((n) => n.id === numberId) ?? lines[0];
+  const dest = to ? destOf(to)?.code : undefined;
+  const from = lines.find((n) => n.id === numberId) ?? (dest ? lines.find((n) => n.country === dest) : undefined) ?? lines[0];
   const tabs = lines.length ? SOFT_TABS : SOFT_TABS.filter(([k]) => k === 'team');
   const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : 'team';
   return (
