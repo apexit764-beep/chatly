@@ -345,34 +345,39 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
     const digits = q.replace(/\D/g, '');
     return !q.trim() || (digits !== '' && n.e164.includes(digits)) || `${n.label} ${countryOf(n.country)?.nameAr ?? ''}`.includes(q.trim());
   });
-  const tiles = [
-    { key: 'all', Icon: Wallet, tone: 'bg-success/10 text-success', title: 'مجموع الأرصدة', value: moneyExact(numbers.reduce((t, n) => t + n.balance, 0)), hint: `${numbers.length} ${numbers.length > 2 && numbers.length < 11 ? 'أرقام' : 'رقم'}` },
-    { key: 'action', Icon: AlertTriangle, tone: actionCount ? 'bg-danger/10 text-danger' : 'bg-success/10 text-success', title: 'تحتاج إجراء', value: String(actionCount), hint: actionCount ? 'دفع أو شحن أو مستندات' : 'كل الأرقام تعمل' },
-    { key: 'missed', Icon: PhoneMissed, tone: 'bg-warning/10 text-warning', title: 'مكالمات فائتة', value: String(missedTotal), hint: 'آخر 7 أيام' },
+  // One toolbar instead of three big tiles: search, the views as chips with their counts, and the total balance.
+  const chips = [
+    { key: 'all', label: 'الكل', count: numbers.length, dot: '' },
+    { key: 'action', label: 'تحتاج إجراء', count: actionCount, dot: 'bg-danger', hint: 'دفع أو شحن أو مستندات' },
+    { key: 'missed', label: 'مكالمات فائتة', count: missedTotal, dot: 'bg-warning', hint: 'آخر 7 أيام' },
   ] as const;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {tiles.map(({ key, Icon, tone, title, value, hint }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={view === key}
-            onClick={() => setView(view === key ? 'all' : key)}
-            className={cn('rounded-xl border p-2.5 sm:p-4 flex items-start sm:items-center gap-3 text-start transition-colors', view === key && key !== 'all' ? 'border-primary bg-primary/5' : 'border-border-light dark:border-border-dark hover:border-primary/40')}
-          >
-            <span className={cn('h-10 w-10 rounded-lg hidden sm:flex items-center justify-center flex-shrink-0', tone)}><Icon className="h-5 w-5" /></span>
-            <span className="min-w-0">
-              <span className="block text-[12px] text-muted-light dark:text-muted-dark">{title}</span>
-              <span className="block text-body sm:text-[1.15rem] leading-snug font-extrabold tabular-nums">{value}</span>
-              <span className="block text-[11.5px] text-muted-light dark:text-muted-dark">{hint}</span>
-            </span>
-          </button>
-        ))}
-      </div>
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="w-full sm:w-72"><Input aria-label="ابحث في أرقامي" placeholder="ابحث بالرقم أو الاسم أو الدولة" icon={<Search className="h-4 w-4" />} value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        {(view !== 'all' || q.trim()) && <button type="button" onClick={() => { setView('all'); setQ(''); }} className="text-[12px] font-semibold text-primary hover:underline">عرض كل الأرقام</button>}
+        <div className="relative w-full sm:w-72">
+          <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
+          <input aria-label="ابحث في أرقامي" placeholder="ابحث بالرقم أو الاسم أو الدولة" value={q} onChange={(e) => setQ(e.target.value)} className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary" />
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {chips.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={view === c.key}
+              title={'hint' in c ? c.hint : undefined}
+              onClick={() => setView(c.key === 'all' || view === c.key ? 'all' : c.key)}
+              className={cn('h-9 px-3 rounded-full border text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors', view === c.key ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark text-muted-light dark:text-muted-dark hover:text-current')}
+            >
+              {c.dot && c.count > 0 && <span className={cn('h-2 w-2 rounded-full', c.dot)} />}
+              {c.label}
+              <span className="tabular-nums text-[11px] px-1.5 rounded-full bg-border-light/70 dark:bg-border-dark">{c.count}</span>
+            </button>
+          ))}
+        </div>
+        <span className="ms-auto inline-flex items-center gap-2 text-small text-muted-light dark:text-muted-dark">
+          <Wallet className="h-4 w-4 text-success" /> مجموع الأرصدة
+          <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(numbers.reduce((t, n) => t + n.balance, 0))}</b>
+        </span>
       </div>
       {list.length === 0 ? <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد أرقام مطابقة.</p> : (
     <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
