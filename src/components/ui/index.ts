@@ -15,7 +15,7 @@ export { Card } from './Card';
 export { StatCard } from './StatCard';
 export { InfoTip } from './InfoTip';
 export { ChannelIcon, channelLabel, channelColor } from './ChannelIcon';
-export { DataTable } from './DataTable';
+export { DataTable, Pager } from './DataTable';
 export type { Column } from './DataTable';
 export { ConfirmProvider, useConfirm } from './ConfirmDialog';
 export { EmojiPicker } from './EmojiPicker';

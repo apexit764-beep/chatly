@@ -40,7 +40,7 @@ import {
   CalendarClock,
   Send,
 } from 'lucide-react';
-import { Button, Card, DateRangePicker, Input, Modal, Select, Textarea, useConfirm } from '@components/ui';
+import { Button, Card, DateRangePicker, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
 import {
   CAP_LABEL,
   DOC_LABEL,
@@ -62,6 +62,8 @@ import {
   STATUS_LABEL,
   RENEWAL,
   isLive,
+  routeAgentIds,
+  ALL_BUSY_MESSAGE,
   TYPE_HINT,
   TYPE_LABEL,
   cardChargeOk,
@@ -262,9 +264,10 @@ function useRouteLabel(): (n: OwnedNumber) => string {
   const menus = useIvrStore((s) => s.menus);
   return (n) => {
     if (n.forwardTo) return `تحويل إلى ${ltr(n.forwardTo)}`;
-    const agent = agents.find((a) => a.id === n.route.id);
+    const names = routeAgentIds(n).map((id) => agents.find((a) => a.id === id)?.name).filter(Boolean) as string[];
     const dept = departments.find((d) => d.id === n.route.departmentId);
-    const person = agent ? `${agent.name}${dept ? ` · ${dept.name}` : ''}` : dept ? `قسم ${dept.name}` : 'لم يُحدَّد موظف';
+    const who = names.length > 2 ? `${names[0]} و${names.length - 1} آخرون` : names.join(' و');
+    const person = names.length ? `${who}${dept ? ` · ${dept.name}` : ''}` : dept ? `قسم ${dept.name}` : 'لم يُحدَّد موظف';
     if (n.route.kind === 'ivr') {
       const m = menus.find((x) => x.id === n.route.menuId);
       return `القائمة الصوتية «${m?.name ?? '—'}»${m?.active === false ? ' — متوقفة، ترن عند الموظف' : ''}`;
@@ -459,46 +462,112 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
   );
 }
 
+const DEMO_CALLERS = ['+12125550188', '+13105550123', '+16465550147', '+12025550174'];
+
+interface RingingCall {
+  id: number;
+  from: string;
+  /** The agent it rings at; null when every agent was busy. */
+  agentId: string | null;
+  /** Seconds since answered; null while ringing. */
+  secs: number | null;
+  done?: boolean;
+}
+
 /**
- * A call reaching one of the client's numbers. It rings in the browser of whoever the number routes to
- * (the agent, or the first free agent of the department / team); unanswered it's logged as missed.
+ * Calls reaching one of the client's numbers. Each rings at the free agent of the number who has waited
+ * longest since their last call; with all of them busy the caller hears ALL_BUSY_MESSAGE and the call ends.
+ * A call forwarded to another number just rings there.
  */
 function IncomingCall({ n, answerer, onClose }: { n: OwnedNumber; answerer: string; onClose: () => void }): JSX.Element {
   const logIncoming = useNumbersStore((s) => s.logIncoming);
+  const pickAgent = useNumbersStore((s) => s.pickAgent);
+  const setOnCall = useNumbersStore((s) => s.setOnCall);
+  const agents = useDataStore((s) => s.agents);
   const showToast = useUIStore((s) => s.showToast);
-  const [from] = useState(() => (n.country === 'GB' ? '+447911123456' : n.country === 'US' ? '+12125550188' : '+96891234567'));
-  const [secs, setSecs] = useState<number | null>(null);
-  const timer = useRef<number>();
-  useEffect(() => () => window.clearInterval(timer.current), []);
-  const answer = (): void => {
-    setSecs(0);
-    timer.current = window.setInterval(() => setSecs((x) => (x === null ? null : x + 1)), 1000);
+  const seq = useRef(0);
+  const ring = (): RingingCall => {
+    const id = ++seq.current;
+    const from = n.country === 'GB' ? '+447911123456' : n.country === 'US' ? DEMO_CALLERS[(id - 1) % DEMO_CALLERS.length] : `+9689123456${id}`;
+    if (n.forwardTo) return { id, from, agentId: null, secs: null };
+    const agentId = pickAgent(n.id);
+    if (!agentId) {
+      speak(ALL_BUSY_MESSAGE);
+      logIncoming(n.id, from, null, { allBusy: true });
+    }
+    return { id, from, agentId, secs: null, done: !agentId };
   };
-  const finish = (answered: boolean): void => {
-    window.clearInterval(timer.current);
-    logIncoming(n.id, from, answered ? Math.max(1, secs ?? 1) : null);
+  const [calls, setCalls] = useState<RingingCall[]>([]);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    setCalls([ring()]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = calls.filter((c) => !c.done);
+  const tick = useRef<number>();
+  useEffect(() => {
+    tick.current = window.setInterval(() => setCalls((cs) => cs.map((c) => (c.secs !== null && !c.done ? { ...c, secs: c.secs + 1 } : c))), 1000);
+    return () => {
+      window.clearInterval(tick.current);
+      stopSpeaking();
+    };
+  }, []);
+  // Whoever is still on a call when the window goes is free again.
+  useEffect(() => () => calls.forEach((c) => c.agentId && setOnCall(c.agentId, false)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const patch = (id: number, p: Partial<RingingCall>): void => setCalls((cs) => cs.map((c) => (c.id === id ? { ...c, ...p } : c)));
+  const answer = (c: RingingCall): void => {
+    if (c.agentId) setOnCall(c.agentId, true);
+    patch(c.id, { secs: 0 });
+  };
+  const finish = (c: RingingCall, answered: boolean): void => {
+    if (c.agentId) setOnCall(c.agentId, false);
+    logIncoming(n.id, c.from, answered ? Math.max(1, c.secs ?? 1) : null, { agentId: c.agentId ?? undefined });
     showToast(answered ? 'انتهت المكالمة — سُجّلت في «المكالمات والرسائل»' : 'سُجّلت كمكالمة فائتة', answered ? 'success' : 'info');
-    onClose();
+    patch(c.id, { done: true });
   };
+  const nameOf = (id: string | null): string => (id ? agents.find((a) => a.id === id)?.name ?? '—' : answerer);
+  const busyLast = calls.length > 0 && calls[calls.length - 1].done && !calls[calls.length - 1].agentId && !n.forwardTo;
+
   return (
-    <Modal open onClose={() => undefined} title="مكالمة واردة" size="sm">
-      <div className="text-center space-y-3">
-        <span className="mx-auto h-16 w-16 rounded-full bg-success/15 text-success flex items-center justify-center"><PhoneIncoming className="h-8 w-8" /></span>
-        <p className="text-h2 font-bold"><Ltr>{from}</Ltr></p>
-        <p className="text-small text-muted-light dark:text-muted-dark">على رقمك <Ltr>{n.e164}</Ltr> · {n.label}</p>
-        <p className="text-small">ترن عند: <b>{answerer}</b></p>
-        {secs === null ? (
-          <div className="grid grid-cols-2 gap-2 pt-2">
-            <Button variant="danger" onClick={() => finish(false)}><PhoneOff className="h-4 w-4" /> رفض</Button>
-            <Button variant="success" onClick={answer}><Phone className="h-4 w-4" /> رد</Button>
+    <Modal open onClose={() => undefined} title={live.length > 1 ? `${live.length} مكالمات واردة` : 'مكالمة واردة'} size="sm">
+      <div className="space-y-3">
+        <p className="text-small text-muted-light dark:text-muted-dark text-center">على رقمك <Ltr>{n.e164}</Ltr> · {n.label}</p>
+        {live.map((c) => (
+          <div key={c.id} className="rounded-xl border border-border-light dark:border-border-dark p-3 text-center space-y-2">
+            <div className="flex items-center justify-center gap-2">
+              <span className="h-9 w-9 rounded-full bg-success/15 text-success flex items-center justify-center"><PhoneIncoming className="h-4 w-4" /></span>
+              <p className="font-bold"><Ltr>{c.from}</Ltr></p>
+            </div>
+            <p className="text-small">{c.secs === null ? 'ترن عند' : 'يرد'}: <b>{nameOf(c.agentId)}</b></p>
+            {c.secs === null ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="danger" size="sm" onClick={() => finish(c, false)}><PhoneOff className="h-4 w-4" /> رفض</Button>
+                <Button variant="success" size="sm" onClick={() => answer(c)}><Phone className="h-4 w-4" /> رد</Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <p className="text-h3 font-extrabold tabular-nums flex-1">{dur(c.secs)}</p>
+                <Button variant="danger" size="sm" onClick={() => finish(c, true)}><PhoneOff className="h-4 w-4" /> إنهاء</Button>
+              </div>
+            )}
           </div>
-        ) : (
-          <>
-            <p className="text-[32px] font-extrabold tabular-nums">{dur(secs)}</p>
-            <Button variant="danger" className="w-full" onClick={() => finish(true)}><PhoneOff className="h-4 w-4" /> إنهاء المكالمة</Button>
-          </>
+        ))}
+        {busyLast && (
+          <div className="rounded-xl border border-warning/40 bg-warning/5 p-3 text-center space-y-1">
+            <p className="text-small font-semibold text-warning">جميع الموظفين مشغولون</p>
+            <p className="text-[12.5px]">سمع المتصل <Ltr>{calls[calls.length - 1].from}</Ltr>: «{ALL_BUSY_MESSAGE}»</p>
+            <p className="text-[11.5px] text-muted-light dark:text-muted-dark">انتهت المكالمة وسُجّلت كفائتة.</p>
+          </div>
         )}
-        <p className="text-[11.5px] text-muted-light dark:text-muted-dark">تجربة: في النظام الفعلي ترن المكالمة في متصفح الموظف المسؤول، وتُسجَّل على جهة الاتصال.</p>
+        {!n.forwardTo && (
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => { const c = ring(); setCalls((cs) => [...cs, c]); }}>
+            <PhoneIncoming className="h-4 w-4" /> مكالمة أخرى في نفس الوقت
+          </Button>
+        )}
+        {calls.length > 0 && live.length === 0 && <Button className="w-full" onClick={onClose}>إغلاق</Button>}
+        <p className="text-[11.5px] text-muted-light dark:text-muted-dark text-center">تجربة: كل مكالمة ترن عند الموظف المتاح الذي مرّ أطول وقت على آخر مكالمة له. رُد على المكالمة ثم أضف مكالمة أخرى لترى التوزيع.</p>
       </div>
     </Modal>
   );
@@ -970,7 +1039,7 @@ function NumberSettingsForm({ n, onDirty, onReleased, onTry }: { n: OwnedNumber;
   const was = answerFromRoute(n);
   const dirty =
     label !== n.label || forward !== (n.forwardTo ?? '') || autoRenew !== n.autoRenew || record !== !!n.record
-    || answer.departmentId !== was.departmentId || answer.agentId !== was.agentId;
+    || answer.departmentId !== was.departmentId || [...answer.agentIds].sort().join() !== [...was.agentIds].sort().join();
   useReportDirty(dirty, onDirty);
   const reset = (): void => {
     setLabel(n.label);
@@ -982,13 +1051,13 @@ function NumberSettingsForm({ n, onDirty, onReleased, onTry }: { n: OwnedNumber;
 
   const save = (): void => {
     if (forward && !/^\+\d{8,15}$/.test(forward.replace(/\s/g, ''))) return showToast(`يجب أن يكون رقم التحويل بالصيغة الدولية، مثل ${ltr('+9689xxxxxxx')}`, 'error');
-    if (!answer.agentId) return showToast('اختر موظفًا من القسم', 'error');
+    if (answer.agentIds.length === 0) return showToast('اختر موظفًا واحدًا على الأقل من القسم', 'error');
     const name = label.trim() || n.label;
     const to = forward.replace(/\s/g, '');
     // What is saved is what the fields show, so the form reads as saved.
     setLabel(name);
     setForward(to);
-    update(n.id, { label: name, route: { ...n.route, id: answer.agentId, departmentId: answer.departmentId || undefined }, forwardTo: to || undefined, autoRenew, record });
+    update(n.id, { label: name, route: { ...n.route, id: answer.agentIds[0], agentIds: answer.agentIds, departmentId: answer.departmentId || undefined }, forwardTo: to || undefined, autoRenew, record });
     showToast('تم حفظ إعدادات الرقم', 'success');
   };
   const doRelease = async (): Promise<void> => {
@@ -1670,6 +1739,8 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
   const sms = !!own?.caps.includes('sms');
   const live = (!!own && isLive(own));
   const departments = useDataStore((s) => s.departments);
+  const staff = useDataStore((s) => s.agents);
+  const agentName = (id: string): string => staff.find((a) => a.id === id)?.name ?? '—';
   const [details, setDetails] = useState<string | null>(null);
   const [vm, setVm] = useState<CommLog | null>(null);
   const [thread, setThread] = useState<string | null>(null);
@@ -1739,6 +1810,8 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
                     </p>
                     {isSms && <p dir="auto" className="mt-1 leading-relaxed line-clamp-2 break-words">{l.text ?? 'نص هذه الرسالة غير محفوظ.'}</p>}
                     {l.ivr && <p className="flex items-center gap-1 text-[12px] text-muted-light dark:text-muted-dark mt-0.5"><ListTree className="h-3 w-3 flex-shrink-0" /> {l.ivr.path}</p>}
+                    {l.allBusy && <p className="text-[12px] text-warning mt-0.5">جميع الموظفين مشغولون — سمع المتصل رسالة معاودة الاتصال</p>}
+                    {l.agentId && !l.allBusy && <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">{l.status === 'completed' ? 'رد' : 'رنّت عند'}: {agentName(l.agentId)}</p>}
                     <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">
                       {[when(l.at), l.durationSec ? `المدة ${dur(l.durationSec)}` : '', l.costUsd ? `${rateMoney(l.costUsd)}${l.status === 'missed' && l.ivr ? ' (دقائق القائمة الصوتية)' : ''}` : ''].filter(Boolean).join(' · ')}
                       {(l.recording || l.ai) && ` (شامل ${[l.ai && `المساعد ${rateMoney(l.ai.costUsd)}`, l.recording && `التسجيل ${rateMoney(l.recording.costUsd)}`].filter(Boolean).join(' + ')})`}
@@ -1799,38 +1872,45 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
 const TX_LABEL = { topup: 'شحن', rental: 'رسوم الرقم الشهرية', call: 'مكالمة', sms: 'رسالة' } as const;
 
 /** One number's balance history: top-ups and what its calls and texts cost. */
+const TX_PAGE = 10;
+
 function TxList({ numberId }: { numberId: string }): JSX.Element {
   const all = useNumbersStore((s) => s.tx);
   const tx = useMemo(() => all.filter((t) => t.numberId === numberId).sort((a, b) => b.at.localeCompare(a.at)), [all, numberId]);
+  const [page, setPage] = useState(0);
   if (tx.length === 0) return <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد حركات على رصيد هذا الرقم بعد.</p>;
+  const rows = tx.slice(page * TX_PAGE, page * TX_PAGE + TX_PAGE);
   return (
-    <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
-      <table className="w-full text-small">
-        <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
-          <tr>
-            {['النوع', 'البيان', 'المبلغ', 'الوقت'].map((h) => <th key={h} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border-light dark:divide-border-dark">
-          {tx.map((t) => (
-            <tr key={t.id}>
-              <td className="px-3 py-2.5 whitespace-nowrap font-medium">{TX_LABEL[t.kind]}</td>
-              <td className="px-3 py-2.5">
-                {isolatePhones(t.note)}
-                {t.split && (
-                  <span className="block text-[11px] text-muted-light dark:text-muted-dark">
-                    {splitText(t.split)}
-                  </span>
-                )}
-              </td>
-              <td className={cn('px-3 py-2.5 whitespace-nowrap font-semibold tabular-nums', t.usd >= 0 ? 'text-success' : 'text-danger')}>
-                {t.usd >= 0 ? '+' : '−'}{rateMoney(Math.abs(t.usd))}
-              </td>
-              <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(t.at)}</td>
+    <div className="rounded-xl border border-border-light dark:border-border-dark overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-small">
+          <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
+            <tr>
+              {['المبلغ', 'النوع', 'البيان', 'الوقت'].map((h) => <th key={h} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-border-light dark:divide-border-dark">
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td className={cn('px-3 py-2.5 whitespace-nowrap font-semibold tabular-nums', t.usd >= 0 ? 'text-success' : 'text-danger')}>
+                  {t.usd >= 0 ? '+' : '−'}{rateMoney(Math.abs(t.usd))}
+                </td>
+                <td className="px-3 py-2.5 whitespace-nowrap font-medium">{TX_LABEL[t.kind]}</td>
+                <td className="px-3 py-2.5">
+                  {isolatePhones(t.note)}
+                  {t.split && (
+                    <span className="block text-[11px] text-muted-light dark:text-muted-dark">
+                      {splitText(t.split)}
+                    </span>
+                  )}
+                </td>
+                <td className="px-3 py-2.5 whitespace-nowrap text-muted-light dark:text-muted-dark">{when(t.at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager page={page} total={tx.length} pageSize={TX_PAGE} onPage={setPage} />
     </div>
   );
 }
@@ -1850,7 +1930,8 @@ type Answerer = 'agent' | 'ai' | 'ivr';
 interface AnswerState {
   mode: Answerer;
   departmentId: string;
-  agentId: string;
+  /** The agents calls are spread over (at least one). */
+  agentIds: string[];
   menuId: string;
 }
 
@@ -1860,28 +1941,31 @@ function defaultAnswer(): AnswerState {
   const humans = agents.filter((a) => !a.isAi);
   const dept = departments.find((d) => humans.some((a) => a.departments.includes(d.id))) ?? departments[0];
   const agent = humans.find((a) => dept && a.departments.includes(dept.id)) ?? humans[0];
-  return { mode: 'agent', departmentId: dept?.id ?? '', agentId: agent?.id ?? '', menuId: '' };
+  return { mode: 'agent', departmentId: dept?.id ?? '', agentIds: agent ? [agent.id] : [], menuId: '' };
 }
 
 /** The picker's state for a number that already has a route. */
 function answerFromRoute(n: OwnedNumber): AnswerState {
   const { departments, agents } = useDataStore.getState();
   const base = defaultAnswer();
-  const agent = agents.find((a) => a.id === n.route.id && !a.isAi);
-  // The agent's own department when the saved one doesn't hold them (older numbers, or they moved).
-  const saved = n.route.departmentId;
-  const departmentId = (saved && (!agent || agent.departments.includes(saved)) ? saved : undefined) ?? departments.find((d) => agent?.departments.includes(d.id))?.id ?? saved ?? base.departmentId;
+  const saved = routeAgentIds(n).map((id) => agents.find((a) => a.id === id && !a.isAi)).filter((a): a is NonNullable<typeof a> => !!a);
+  const first = saved[0];
+  // The agents' own department when the saved one doesn't hold them (older numbers, or they moved).
+  const savedDept = n.route.departmentId;
+  const departmentId = (savedDept && (!first || first.departments.includes(savedDept)) ? savedDept : undefined) ?? departments.find((d) => first?.departments.includes(d.id))?.id ?? savedDept ?? base.departmentId;
+  const inDept = saved.filter((a) => a.departments.includes(departmentId)).map((a) => a.id);
+  const fallback = agents.find((a) => !a.isAi && a.departments.includes(departmentId))?.id;
   return {
     mode: n.route.kind === 'ai' || n.route.kind === 'ivr' ? n.route.kind : 'agent',
     departmentId,
-    agentId: agent?.id ?? agents.find((a) => !a.isAi && a.departments.includes(departmentId))?.id ?? base.agentId,
+    agentIds: inDept.length ? inDept : fallback ? [fallback] : base.agentIds,
     menuId: n.route.menuId ?? '',
   };
 }
 
 /** The route a number gets from the picker. */
 function routeFor(a: AnswerState, voice: boolean): OwnedNumber['route'] {
-  const who = { id: a.agentId, departmentId: a.departmentId || undefined };
+  const who = { id: a.agentIds[0], agentIds: a.agentIds, departmentId: a.departmentId || undefined };
   if (!voice || a.mode === 'agent') return { kind: 'agent', ...who };
   return a.mode === 'ai' ? { kind: 'ai', ...who } : { kind: 'ivr', ...who, menuId: a.menuId };
 }
@@ -1895,20 +1979,60 @@ function AnswerSettings({ value, onChange }: { value: AnswerState; onChange: (v:
   const allAgents = useDataStore((s) => s.agents);
   const agents = allAgents.filter((a) => !a.isAi && a.departments.includes(value.departmentId));
   const set = (patch: Partial<AnswerState>): void => onChange({ ...value, ...patch });
-  const pickDept = (id: string): void => set({ departmentId: id, agentId: allAgents.find((a) => !a.isAi && a.departments.includes(id))?.id ?? '' });
+  const pickDept = (id: string): void => {
+    const first = allAgents.find((a) => !a.isAi && a.departments.includes(id));
+    set({ departmentId: id, agentIds: first ? [first.id] : [] });
+  };
+  const toggle = (id: string): void => {
+    const on = value.agentIds.includes(id);
+    if (on && value.agentIds.length === 1) return; // at least one agent
+    set({ agentIds: on ? value.agentIds.filter((x) => x !== id) : [...value.agentIds, id] });
+  };
+  const STATUS_DOT = { online: 'bg-success', busy: 'bg-amber-500', offline: 'bg-muted-light/50' } as const;
+  const STATUS_WORD = { online: 'متاح', busy: 'مشغول', offline: 'غير متصل' } as const;
   return (
     <div className="space-y-3">
       <div>
         <p className="text-small font-semibold">من يرد على المكالمات والرسائل</p>
-        <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">ترن المكالمات عند الموظف المختار وتصله رسائل الرقم. وإذا فعّلت الرد الآلي أو المساعد الصوتي، يستلم الموظف ما يحوّلانه إليه.</p>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">تُوزَّع المكالمات على الموظفين المختارين: كل مكالمة ترن عند الموظف المتاح الذي مرّ أطول وقت على آخر مكالمة استقبلها. وإذا فعّلت الرد الآلي أو المساعد الصوتي، يستلم هؤلاء الموظفون ما يحوّلانه إليهم.</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Select label="القسم" value={value.departmentId} onChange={(e) => pickDept(e.target.value)}>
           {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
-        <Select label="الموظف المسؤول" value={value.agentId} disabled={agents.length === 0} onChange={(e) => set({ agentId: e.target.value })}>
-          {agents.length === 0 ? <option value="">لا يوجد موظفون في هذا القسم</option> : agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </Select>
+      </div>
+      <div>
+        <p className="text-small font-medium text-muted-light dark:text-muted-dark mb-1.5">الموظفون المسؤولون</p>
+        {agents.length === 0 ? (
+          <p className="text-[12px] text-muted-light dark:text-muted-dark">لا يوجد موظفون في هذا القسم.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="الموظفون المسؤولون">
+            {agents.map((a) => {
+              const on = value.agentIds.includes(a.id);
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  onClick={() => toggle(a.id)}
+                  title={on && value.agentIds.length === 1 ? 'اختر موظفًا واحدًا على الأقل' : STATUS_WORD[a.status]}
+                  className={cn(
+                    'h-9 ps-2 pe-3 rounded-full border inline-flex items-center gap-2 text-small transition-colors',
+                    on ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border-light dark:border-border-dark hover:border-primary/40',
+                  )}
+                >
+                  <span className={cn('h-5 w-5 rounded-full border inline-flex items-center justify-center flex-shrink-0', on ? 'bg-primary border-primary text-white' : 'border-border-light dark:border-border-dark')}>
+                    {on && <Check className="h-3 w-3" />}
+                  </span>
+                  {a.name}
+                  <span className={cn('h-2 w-2 rounded-full', STATUS_DOT[a.status])} aria-label={STATUS_WORD[a.status]} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-2">إذا كان جميع الموظفين المختارين مشغولين، يسمع المتصل: «{ALL_BUSY_MESSAGE}»</p>
       </div>
     </div>
   );
@@ -2548,7 +2672,6 @@ export function NumberDetailPage(): JSX.Element {
   const renewLeft = n.renewsAt ? +new Date(n.renewsAt) - Date.now() : Infinity;
   // Manual renewal: open in the last 5 days before the date; with auto-renew on it's the card charge 48 h before.
   const canRenewNow = active && !failed && !n.autoRenew && renewLeft <= RENEWAL.noticeDays[0] * 24 * H;
-  const chargeAt = n.renewsAt ? new Date(+new Date(n.renewsAt) - RENEWAL.chargeHoursBefore * H).toISOString() : undefined;
   const payRenewal = (): void => {
     pay({ kind: 'pay', usd: n.monthlyUsd, numberId: n.id, e164: n.e164, renewal: true }, () => activatePaid(n.id), `تم تجديد ${ltr(n.e164)} لشهر آخر`);
   };
@@ -2594,7 +2717,7 @@ export function NumberDetailPage(): JSX.Element {
   const feeCard = (
     <Card className={cn('p-5', failed && '!border-danger/40')}>
       <div className="flex items-center justify-between gap-2">
-        <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', failed ? 'text-danger' : 'text-primary')} /> الرسوم الشهرية</p>
+        <p className="font-bold inline-flex items-center gap-2"><CalendarClock className={cn('h-4 w-4', failed ? 'text-danger' : 'text-primary')} /> الاشتراك الشهري</p>
         {failed && <span className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-danger/10 text-danger">فشل الدفع</span>}
       </div>
       <p className={cn('text-h2 font-extrabold tabular-nums mt-3', ended && 'text-muted-light dark:text-muted-dark')}>{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
@@ -2610,7 +2733,7 @@ export function NumberDetailPage(): JSX.Element {
                 : !n.renewsAt
                   ? 'من بطاقتك'
                   : n.autoRenew
-                    ? `يتجدد ${formatDate(n.renewsAt)} · يُخصم من بطاقتك ${chargeAt ? formatDate(chargeAt) : ''}`
+                    ? ''
                     : `ينتهي ${formatDate(n.renewsAt)} · التجديد التلقائي متوقف`}
       </p>
       {canManage && failed && <Button className="w-full text-white mt-4" onClick={payRenewal}>ادفع الآن</Button>}

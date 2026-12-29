@@ -341,7 +341,15 @@ export interface OwnedNumber {
   status: NumberStatus;
   label: string;
   /** Where incoming calls and texts go: the agent `id` (of department `departmentId`) answers. */
-  route: { kind: 'auto' | 'department' | 'agent' | 'ai' | 'ivr'; id?: string; menuId?: string; departmentId?: string };
+  route: {
+    kind: 'auto' | 'department' | 'agent' | 'ai' | 'ivr';
+    /** The first of `agentIds` (kept for code that reads one agent). */
+    id?: string;
+    /** The agents a call rings at: each call goes to the free one who has waited longest since their last call. */
+    agentIds?: string[];
+    menuId?: string;
+    departmentId?: string;
+  };
   /* kind 'ai': the AI voice assistant answers; `id` is the backup agent it hands calls to.
      kind 'ivr': the voice menu `menuId` answers; `id` is the backup agent (menu off or failed). */
   /** Forward incoming calls to another phone instead. */
@@ -399,6 +407,18 @@ export interface CommLog {
   ivr?: { menuId: string; path: string };
   /** The caller left a voicemail: recorded, and transcribed when the menu asks for it. */
   voicemail?: { transcript?: string; departmentId: string };
+  /** The agent the call rang at (an incoming call routed to people). */
+  agentId?: string;
+  /** Every agent of the number was busy: the caller heard ALL_BUSY_MESSAGE and the call ended. */
+  allBusy?: boolean;
+}
+
+/** What a caller hears when every agent of the number is busy; the call then ends. */
+export const ALL_BUSY_MESSAGE = 'جميع الموظفين مشغولون الآن، يُرجى معاودة الاتصال لاحقًا.';
+
+/** The agents a number's calls ring at (older numbers saved one agent in `route.id`). */
+export function routeAgentIds(n: Pick<OwnedNumber, 'route'>): string[] {
+  return n.route.agentIds?.length ? n.route.agentIds : n.route.id ? [n.route.id] : [];
 }
 
 export interface NumbersTx {
@@ -449,7 +469,14 @@ interface NumbersState {
   /** A reserved number's first month was paid by card (with an optional starting balance) → active. */
   activatePaid: (id: string, balanceUsd?: number) => void;
   /** Demo: a call to one of the client's numbers. */
-  logIncoming: (numberId: string, from: string, durationSec: number | null) => void;
+  logIncoming: (numberId: string, from: string, durationSec: number | null, routed?: { agentId?: string; allBusy?: boolean }) => void;
+  /** When each agent last took a call from a number: the next call goes to the free one who waited longest. */
+  lastRangAt: Record<string, string>;
+  /** Agents on a call right now (demo: the incoming-call window while answered). */
+  onCall: string[];
+  setOnCall: (agentId: string, on: boolean) => void;
+  /** The agent the next call on `numberId` rings at, or null when all of them are busy. */
+  pickAgent: (numberId: string) => string | null;
   submitDocs: (country: string, files: Partial<Record<DocKey, string>>) => void;
   update: (id: string, patch: Partial<Pick<OwnedNumber, 'label' | 'route' | 'forwardTo' | 'autoRenew' | 'record' | 'ivrMenuId' | 'voiceAgent'>>) => void;
   /** An outgoing call that never connected: hung up while ringing (cancelled) or not answered (missed). No charge. */
@@ -463,7 +490,7 @@ interface NumbersState {
   reset: () => void;
 }
 
-const STORAGE_KEY = 'qhub_numbers_v11';
+const STORAGE_KEY = 'qhub_numbers_v12';
 const DAY = 86_400_000;
 const iso = (offsetDays = 0): string => new Date(Date.now() + offsetDays * DAY).toISOString();
 const uid = (p: string): string => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -499,7 +526,7 @@ const SMS_SEED_LOGS: CommLog[] = [
 function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceAgent'> {
   const gbRenews = iso(4.6);
   const numbers: OwnedNumber[] = [
-    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a2', menuId: 'ivr_main', departmentId: 'd1' }, ivrMenuId: 'ivr_main', autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20), balance: 0, autoRecharge: { on: true, amountUsd: 10 } },
+    { id: 'num_us1', e164: '+14155550142', country: 'US', type: 'local', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 1.5, status: 'active', label: 'خط المبيعات — أمريكا', route: { kind: 'ivr', id: 'a2', agentIds: ['a2', 'a5'], menuId: 'ivr_main', departmentId: 'd1' }, ivrMenuId: 'ivr_main', autoRenew: true, record: true, boughtAt: iso(-40), renewsAt: iso(20), balance: 0, autoRecharge: { on: true, amountUsd: 10 } },
     { id: 'num_gb1', e164: '+447700900318', country: 'GB', type: 'mobile', caps: ['voice', 'sms', 'whatsapp'], monthlyUsd: 2.5, status: 'active', label: 'الدعم — بريطانيا', route: { kind: 'ai', id: 'a3', departmentId: 'd2' }, autoRenew: true, record: true, boughtAt: iso(-12), renewsAt: gbRenews, renewalNotices: [`${gbRenews}|5`], balance: 0, autoRecharge: { on: false, amountUsd: 10 } },
     // Demo: the renewal charge 48 h before the date was declined; the card is tried again in 12 hours.
     { id: 'num_de1', e164: '+4930555012345', country: 'DE', type: 'local', caps: ['voice', 'sms'], monthlyUsd: 3, status: 'payment_failed', label: 'فرع برلين — ألمانيا', route: { kind: 'agent', id: 'a1', departmentId: 'd4' }, autoRenew: true, record: false, boughtAt: iso(-28.5), renewsAt: iso(1.5), retryAt: iso(0.5), demoDeclines: true, renewalNotices: [], balance: 4.2, autoRecharge: { on: false, amountUsd: 10 } },
@@ -537,6 +564,17 @@ function seed(): Pick<NumbersState, 'numbers' | 'logs' | 'tx' | 'docs' | 'voiceA
     { id: 't5', at: iso(-0.1), numberId: 'num_us1', kind: 'call', usd: -0.072, note: 'مكالمة واردة من +12125550188 — 4 د + تسجيل', split: { callUsd: 0.052, recordingUsd: 0.02 } },
     { id: 't7', at: iso(-0.2), numberId: 'num_gb1', kind: 'call', usd: -0.42, note: 'مكالمة واردة من +447700900611 — 3 د · المساعد الصوتي + تسجيل', split: { callUsd: 0.045, aiUsd: 0.36, recordingUsd: 0.015 } },
     { id: 't6', at: iso(-0.5), numberId: 'num_us1', kind: 'sms', usd: -0.012, note: 'SMS إلى +13105550123' },
+    { id: 't_h1', at: iso(-2.3), numberId: 'num_us1', kind: 'call', usd: -0.026, note: 'مكالمة إلى +13105550123 — 2 د' },
+    { id: 't_h2', at: iso(-3.1), numberId: 'num_us1', kind: 'sms', usd: -0.012, note: 'SMS إلى +16465550147' },
+    { id: 't_h3', at: iso(-4.6), numberId: 'num_us1', kind: 'call', usd: -0.039, note: 'مكالمة واردة من +12125550188 — 3 د' },
+    { id: 't_h4', at: iso(-6.2), numberId: 'num_us1', kind: 'call', usd: -0.013, note: 'مكالمة واردة من +13125550199 — 1 د · القائمة الصوتية' },
+    { id: 't_h5', at: iso(-8.4), numberId: 'num_us1', kind: 'sms', usd: -0.012, note: 'SMS إلى +12025550174' },
+    { id: 't_h6', at: iso(-11.0), numberId: 'num_us1', kind: 'call', usd: -0.065, note: 'مكالمة إلى +16465550147 — 5 د' },
+    { id: 't_h7', at: iso(-14.5), numberId: 'num_us1', kind: 'topup', usd: 3, note: 'شحن رصيد — Visa •••• 4242' },
+    { id: 't_h8', at: iso(-16.2), numberId: 'num_us1', kind: 'call', usd: -0.026, note: 'مكالمة واردة من +12025550174 — 2 د' },
+    { id: 't_h9', at: iso(-19.8), numberId: 'num_us1', kind: 'sms', usd: -0.012, note: 'SMS إلى +13105550123' },
+    { id: 't_h10', at: iso(-23.4), numberId: 'num_us1', kind: 'call', usd: -0.052, note: 'مكالمة إلى +12125550188 — 4 د' },
+    { id: 't_h11', at: iso(-27.9), numberId: 'num_us1', kind: 'call', usd: -0.013, note: 'مكالمة واردة من +13125550199 — 1 د' },
   ];
   // Each number's balance is what its own top-ups and charges add up to.
   for (const n of numbers) n.balance = r4(tx.filter((t) => t.numberId === n.id).reduce((a, t) => a + t.usd, 0));
@@ -742,15 +780,42 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       save();
       if (balanceUsd) get().topUp(id, balanceUsd, 'رصيد البداية — مع تفعيل الرقم');
     },
-    logIncoming: (numberId, from, durationSec) => {
+    lastRangAt: {},
+    onCall: [],
+    setOnCall: (agentId, on) => set((s) => ({ onCall: on ? [...new Set([...s.onCall, agentId])] : s.onCall.filter((x) => x !== agentId) })),
+    pickAgent: (numberId) => {
+      const n = get().numbers.find((x) => x.id === numberId);
+      if (!n) return null;
+      const { agents } = useDataStore.getState();
+      const { lastRangAt, onCall } = get();
+      const free = routeAgentIds(n)
+        .map((id) => agents.find((a) => a.id === id))
+        .filter((a): a is NonNullable<typeof a> => !!a && !a.isAi && a.status === 'online' && !onCall.includes(a.id));
+      if (free.length === 0) return null;
+      // Longest since their last call first; never called counts as longest.
+      free.sort((a, b) => (lastRangAt[a.id] ?? '').localeCompare(lastRangAt[b.id] ?? ''));
+      const pick = free[0].id;
+      set((s) => ({ lastRangAt: { ...s.lastRangAt, [pick]: new Date().toISOString() } }));
+      return pick;
+    },
+    logIncoming: (numberId, from, durationSec, routed) => {
       const n = get().numbers.find((x) => x.id === numberId);
       if (!n) return;
+      // All busy: the line answers to play the message, so one inbound minute is charged.
+      if (routed?.allBusy) {
+        const cost = r4(countryOf(n.country)?.inboundPerMinUsd ?? 0);
+        set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: 10, costUsd: cost, status: 'missed', allBusy: true }, ...s.logs] }));
+        notify('numbers.view', 'مكالمة فائتة', `اتصل ${ltr(from)} على ${n.label} وكان جميع الموظفين مشغولين.`, `/numbers/${n.id}?tab=logs`);
+        if (cost > 0) charge(numberId, cost, 'call', `مكالمة واردة من ${from} — 1 د · جميع الموظفين مشغولون`);
+        save();
+        return;
+      }
       const answered = durationSec !== null;
       const minutes = answered ? Math.max(1, Math.ceil(durationSec / 60)) : 0;
       const callCost = r4(minutes * (countryOf(n.country)?.inboundPerMinUsd ?? 0));
       const rec = answered && n.record ? r4(minutes * RECORDING.perMinUsd) : 0;
       const cost = r4(callCost + rec);
-      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: durationSec ?? undefined, costUsd: cost, status: answered ? 'completed' : 'missed', recording: rec ? { costUsd: rec } : undefined }, ...s.logs] }));
+      set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: durationSec ?? undefined, costUsd: cost, status: answered ? 'completed' : 'missed', recording: rec ? { costUsd: rec } : undefined, agentId: routed?.agentId }, ...s.logs] }));
       if (!answered) notify('numbers.view', 'مكالمة فائتة', `اتصل ${ltr(from)} على ${n.label} ولم يُرد عليه.`, `/numbers/${n.id}?tab=logs`);
       if (cost > 0) charge(numberId, cost, 'call', `مكالمة واردة من ${from} — ${minutes} د${rec ? ' + تسجيل' : ''}`, rec ? { callUsd: callCost, recordingUsd: rec } : undefined);
       save();

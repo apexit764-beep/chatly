@@ -6,7 +6,7 @@
  */
 
 /** Recorded lines (djb2 of the exact text). */
-const RECORDED = new Set(["9b77b01f", "10271c8b", "99b88e2", "502aeb", "98f9d9cc", "39a414d6", "2feb535e", "2e2a9889", "3d2c0e8c", "50d44dd7", "24575881", "da8bb3bd", "4d24ba70", "1ead603d", "f1312e73", "703c4c95", "ee0bc6b1", "a6e14a47", "424cda0c", "ec2daed4", "5bbf49b8", "c8b5ab32", "b031621d", "b0a2ad9b", "945d0e5f", "a45b1541", "32cd98d6", "4eab7796", "351ff14d", "ead5497c", "a4049174", "66600748", "1fca03a0", "41afc9e6", "3f7f53a2", "b7dc1085", "1ead16eb", "503e343f", "a3596f24", "88b5ff26", "82e81e98", "39aa4a37", "a0e44594", "1f62a6f", "e06aa0ce", "3f0f8ca7", "7b7dc506", "c41964a2", "79d31a08", "5a5a3f6a", "c53dc380"]);
+const RECORDED = new Set(["239e8b34", "9b77b01f", "10271c8b", "99b88e2", "502aeb", "98f9d9cc", "39a414d6", "2feb535e", "2e2a9889", "3d2c0e8c", "50d44dd7", "24575881", "da8bb3bd", "4d24ba70", "1ead603d", "f1312e73", "703c4c95", "ee0bc6b1", "a6e14a47", "424cda0c", "ec2daed4", "5bbf49b8", "c8b5ab32", "b031621d", "b0a2ad9b", "945d0e5f", "a45b1541", "32cd98d6", "4eab7796", "351ff14d", "ead5497c", "a4049174", "66600748", "1fca03a0", "41afc9e6", "3f7f53a2", "b7dc1085", "1ead16eb", "503e343f", "a3596f24", "88b5ff26", "82e81e98", "39aa4a37", "a0e44594", "1f62a6f", "e06aa0ce", "3f0f8ca7", "7b7dc506", "c41964a2", "79d31a08", "5a5a3f6a", "c53dc380"]);
 
 export function textKey(text: string): string {
   let h = 5381;

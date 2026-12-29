@@ -326,50 +326,58 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Pagination */}
-      {pageSize > 0 && total > pageSize && (
-        <div className="px-4 py-3 border-t border-border-light dark:border-border-dark flex items-center justify-between flex-wrap gap-2">
-          <p className="text-small text-muted-light dark:text-muted-dark">
-            عرض {start + 1}-{Math.min(end, total)} من {total}
-          </p>
-          <div className="flex items-center gap-1">
+      {pageSize > 0 && <Pager page={safePage} total={total} pageSize={pageSize} onPage={setPage} />}
+    </div>
+  );
+}
+
+/** «عرض 1-10 من 42» and page buttons, under a table. Renders nothing when everything fits on one page. */
+export function Pager({ page, total, pageSize, onPage, className }: { page: number; total: number; pageSize: number; onPage: (page: number) => void; className?: string }): JSX.Element | null {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (total <= pageSize) return null;
+  const safePage = Math.min(page, totalPages - 1);
+  const start = safePage * pageSize;
+  return (
+    <div className={cn('px-4 py-3 border-t border-border-light dark:border-border-dark flex items-center justify-between flex-wrap gap-2', className)}>
+      <p className="text-small text-muted-light dark:text-muted-dark">
+        عرض {start + 1}-{Math.min(start + pageSize, total)} من {total}
+      </p>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => onPage(Math.max(0, safePage - 1))}
+          disabled={safePage === 0}
+          className="h-8 w-8 rounded-md hover:bg-bg-light dark:hover:bg-bg-dark text-muted-light dark:text-muted-dark hover:text-current flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
+          aria-label="السابق"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        {pageNumbers(safePage, totalPages).map((n, i) =>
+          n === '…' ? (
+            <span key={`gap-${i}`} className="text-small text-muted-light dark:text-muted-dark px-1">…</span>
+          ) : (
             <button
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={safePage === 0}
-              className="h-8 w-8 rounded-md hover:bg-bg-light dark:hover:bg-bg-dark text-muted-light dark:text-muted-dark hover:text-current flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
-              aria-label="السابق"
+              key={n}
+              onClick={() => onPage(n as number)}
+              className={cn(
+                'h-8 min-w-8 px-2.5 rounded-md text-small font-medium',
+                safePage === n
+                  ? 'bg-primary text-white'
+                  : 'text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark hover:text-current'
+              )}
             >
-              <ChevronRight className="h-4 w-4" />
+              {(n as number) + 1}
             </button>
-            {pageNumbers(safePage, totalPages).map((n, i) =>
-              n === '…' ? (
-                <span key={`gap-${i}`} className="text-small text-muted-light dark:text-muted-dark px-1">…</span>
-              ) : (
-                <button
-                  key={n}
-                  onClick={() => setPage(n as number)}
-                  className={cn(
-                    'h-8 min-w-8 px-2.5 rounded-md text-small font-medium',
-                    safePage === n
-                      ? 'bg-primary text-white'
-                      : 'text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark hover:text-current'
-                  )}
-                >
-                  {(n as number) + 1}
-                </button>
-              )
-            )}
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={safePage === totalPages - 1}
-              className="h-8 w-8 rounded-md hover:bg-bg-light dark:hover:bg-bg-dark text-muted-light dark:text-muted-dark hover:text-current flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
-              aria-label="التالي"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
+          )
+        )}
+        <button
+          onClick={() => onPage(Math.min(totalPages - 1, safePage + 1))}
+          disabled={safePage === totalPages - 1}
+          className="h-8 w-8 rounded-md hover:bg-bg-light dark:hover:bg-bg-dark text-muted-light dark:text-muted-dark hover:text-current flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
+          aria-label="التالي"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }
