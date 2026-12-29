@@ -422,52 +422,30 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
                 <td className="hidden md:table-cell px-2.5 py-2">
-                  <span className="flex flex-col items-start gap-0.5">
-                    <StatusBadge status={n.status} />
-                    {canManage && n.status === 'pending_payment' && (
-                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/numbers/${n.id}?pay=1`); }} className="text-[12px] font-bold text-primary hover:underline">ادفع</button>
-                    )}
-                  </span>
+                  <StatusBadge status={n.status} />
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2 max-w-[16rem]">
                   <span className="inline-flex items-center gap-1.5">
                     {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600 flex-shrink-0" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600 flex-shrink-0" /> : <Phone className="h-4 w-4 text-primary flex-shrink-0" />}
-                    <span className="block min-w-0 truncate max-w-[8rem]" title={routeLabel(n)}>{routeLabel(n)}</span>
+                    <span className="line-clamp-2 max-w-[12rem]">{routeLabel(n)}</span>
                   </span>
                 </td>
                 <td className={cn('px-2.5 py-2 whitespace-nowrap font-semibold tabular-nums', low ? 'text-danger' : lowSoon && 'text-warning')}>
                   <span className="inline-flex items-center gap-1.5">
                     {(low || lowSoon) && <span title={low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'}><AlertTriangle className="h-3.5 w-3.5" /></span>}
                     {moneyExact(n.balance)}
-                    {(low || lowSoon) && canManage && (
-                      <button type="button" title={low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'} onClick={(e) => { e.stopPropagation(); openTopUp(n.id); }} className="text-[12px] font-bold text-primary hover:underline">· اشحن</button>
-                    )}
                   </span>
                 </td>
                 <td className={cn('hidden md:table-cell px-2.5 py-2 whitespace-nowrap', n.status === 'payment_failed' && 'text-danger')}>
-                  {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : !n.renewsAt ? '—' : n.status === 'payment_failed' ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="font-semibold">فشل الدفع</span>
-                      {canManage && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            // the row opens the number; this link goes straight to paying its monthly fee
-                            e.stopPropagation();
-                            navigate(`/numbers/${n.id}?pay=1`);
-                          }}
-                          className="text-[12px] font-bold text-primary hover:underline"
-                        >
-                          · ادفع الآن
-                        </button>
-                      )}
-                    </span>
-                  ) : formatDate(n.renewsAt)}
+                  {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : n.renewsAt ? <span title={n.status === 'payment_failed' ? 'لم يُجدَّد — فشل الدفع' : undefined}>{formatDate(n.renewsAt)}</span> : '—'}
                 </td>
                 <td className="ps-0 pe-2 sm:px-2.5 py-2" onClick={(e) => e.stopPropagation()}>
                   <span className="flex flex-col sm:flex-row items-center justify-end gap-2">
                     {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => openPhone({ numberId: n.id, tab: 'keypad' })}><Phone className="h-4 w-4" /></IconAction>}
-                    {canManage && <IconAction label="شحن الرصيد" onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
+                    {canManage && <IconAction label={low ? 'شحن الرصيد — لا يكفي لدقيقة' : lowSoon ? 'شحن الرصيد — رصيد منخفض' : 'شحن الرصيد'} tone={low ? 'danger' : lowSoon ? 'warning' : undefined} onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
+                    {canManage && (n.status === 'payment_failed' || n.status === 'pending_payment') && (
+                      <button type="button" onClick={() => navigate(`/numbers/${n.id}?pay=1`)} className="h-8 px-3 rounded-full bg-primary text-white text-[12px] font-bold hover:bg-primary/90 whitespace-nowrap">ادفع</button>
+                    )}
                     <Link to={`/numbers/${n.id}`} className="hidden md:inline-flex text-small font-semibold text-primary items-center gap-1 whitespace-nowrap ps-1">إدارة <ArrowLeft className="h-3.5 w-3.5" /></Link>
                   </span>
                 </td>
@@ -483,7 +461,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   );
 }
 
-function IconAction({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: React.ReactNode; disabled?: boolean }): JSX.Element {
+function IconAction({ label, onClick, children, disabled, tone }: { label: string; onClick: () => void; children: React.ReactNode; disabled?: boolean; tone?: 'danger' | 'warning' }): JSX.Element {
   return (
     <button
       type="button"
@@ -491,7 +469,7 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="h-8 w-8 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-light disabled:hover:border-border-light disabled:hover:bg-transparent"
+      className={cn('h-8 w-8 rounded-full border inline-flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed', tone === 'danger' ? 'border-danger/40 bg-danger/10 text-danger hover:bg-danger/20' : tone === 'warning' ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/20' : 'border-border-light dark:border-border-dark text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5')}
     >
       {children}
     </button>
@@ -3152,7 +3130,7 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
         <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
           <table className="w-full text-small">
             <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark text-[12px]">
-              <tr>{['النوع', 'الطرف الآخر', 'على رقم', 'استلمها', 'المدة', 'الوقت', ''].map((h) => <th key={h} className="text-start font-semibold px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
+              <tr>{['الطرف الآخر', 'النوع', 'على رقم', 'استلمها', 'المدة', 'الوقت', ''].map((h) => <th key={h} className="text-start font-semibold px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border-light dark:divide-border-dark">
               {rows.map((l) => {
@@ -3162,10 +3140,10 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
                 const n = numbers.find((x) => x.id === l.numberId);
                 return (
                   <tr key={l.id} className="hover:bg-bg-light/60 dark:hover:bg-bg-dark/60">
+                    <td className="px-3 py-2.5 whitespace-nowrap">{nameOf(l.peer) ? <><b>{nameOf(l.peer)}</b> <span className="text-muted-light dark:text-muted-dark"><Ltr>{l.peer}</Ltr></span></> : <Ltr>{l.peer}</Ltr>}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <span className={cn('inline-flex items-center gap-1.5 font-semibold', bad ? 'text-danger' : k.tone)}><Icon className="h-4 w-4" /> {l.voicemail ? 'بريد صوتي' : callStatusLabel(l) ?? k.label}</span>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{nameOf(l.peer) ? <><b>{nameOf(l.peer)}</b> <span className="text-muted-light dark:text-muted-dark"><Ltr>{l.peer}</Ltr></span></> : <Ltr>{l.peer}</Ltr>}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {n ? <button type="button" onClick={() => navigate(`/numbers/${n.id}?tab=logs`)} className="inline-flex items-center gap-1.5 hover:text-primary"><Flag code={n.country} /> {n.label}</button> : '—'}
                     </td>
