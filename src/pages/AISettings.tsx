@@ -1343,9 +1343,10 @@ export default function AISettings(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setSourcesOpen(true)}
-                className="h-8 px-3 rounded-lg bg-primary/10 text-primary text-[12px] font-semibold hover:bg-primary/20 transition-colors flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
+                className="qk-ai-btn group relative overflow-hidden h-9 px-4 rounded-lg text-white text-[12.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 shadow-md shadow-violet-500/30 hover:shadow-lg hover:shadow-violet-500/40 hover:-translate-y-px transition-all"
               >
-                <Sparkles className="h-3.5 w-3.5" /> توليد بالذكاء الاصطناعي
+                <style>{'.qk-ai-btn{background:linear-gradient(110deg,#7c3aed,#a855f7,#d946ef,#7c3aed);background-size:300% 100%;animation:qkAiFlow 6s linear infinite}.qk-ai-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);animation:qkAiShine 3.2s ease-in-out infinite}@keyframes qkAiFlow{to{background-position:300% 0}}@keyframes qkAiShine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}.qk-ai-spark{animation:qkAiSpark 2.4s ease-in-out infinite}@keyframes qkAiSpark{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.25) rotate(18deg)}}@media (prefers-reduced-motion:reduce){.qk-ai-btn,.qk-ai-btn::after,.qk-ai-spark{animation:none}}'}</style>
+                <Sparkles className="qk-ai-spark relative z-10 h-4 w-4" /> <span className="relative z-10">توليد بالذكاء الاصطناعي</span>
               </button>
             }
           >

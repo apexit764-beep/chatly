@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, ClipboardList, Link2, ListChecks, Loader2, Lock, MessagesSquare, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import { Button, Drawer, Hint, Modal, useConfirm } from '@components/ui';
 import { useAiKnowledgeStore } from '@/store/useAiKnowledgeStore';
@@ -112,6 +112,9 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
   const patch = (id: string, p: Partial<Draft>): void => setDrafts((ds) => ds.map((d) => (d.id === id ? { ...d, ...p } : d)));
   const picked = drafts.filter((d) => d.pick && d.a.trim());
   const countOf = (src: Src): number => drafts.filter((d) => d.src === src).length;
+  // «التالي» as soon as one guided question has an answer, even one already in the text.
+  const savedAnswers = useAiKnowledgeStore((s) => s.interview[scope]);
+  const answeredCount = INTERVIEW.filter((q) => savedAnswers?.[q.id]?.trim()).length;
 
   const [months, setMonths] = useState(3);
   const [hist, setHist] = useState<'setup' | 'running' | 'done'>('setup');
@@ -201,7 +204,7 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
                 <Button variant="ghost" disabled={hist === 'running'} onClick={() => setStep(step + 1)}>تخطّي</Button>
                 <Button disabled={hist === 'running'} onClick={analyse}>{hist === 'running' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} تحليل المحادثات</Button>
               </>
-            ) : countOf(cur) ? <Button onClick={() => setStep(step + 1)}>التالي</Button> : <Button variant="secondary" onClick={() => setStep(step + 1)}>تخطّي</Button>}
+            ) : <Button onClick={() => setStep(step + 1)}>{(cur === 'interview' ? answeredCount : countOf(cur)) ? 'التالي' : 'تخطّي'}</Button>}
           </>
         ) : (
           <Button disabled={!picked.length} onClick={finish}>إضافة إلى معرفة الشركة ({picked.length})</Button>
@@ -293,6 +296,11 @@ function InterviewStep({ scope, onChange }: { scope: string; onChange: (items: {
     onChange(INTERVIEW.filter((q) => next[q.id]?.trim()).map((q) => ({ q: q.q, a: next[q.id] })));
   };
   const answered = INTERVIEW.filter((q) => answers[q.id]?.trim()).length;
+  // Answers saved from an earlier visit count as drafts straight away.
+  useEffect(() => {
+    if (answered) onChange(INTERVIEW.filter((q) => answers[q.id]?.trim()).map((q) => ({ q: q.q, a: answers[q.id] })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="space-y-4">
       <p className="text-small text-muted-light dark:text-muted-dark">أجب عمّا تريد. ما تجيب عنه يُعتمد، والأسئلة الفارغة تُتخطّى ولا تُضاف. ({answered} من {INTERVIEW.length})</p>
