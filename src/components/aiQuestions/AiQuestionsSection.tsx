@@ -193,8 +193,8 @@ function AiQuestionsList({ channelId, highlightId, accountFilter }: { channelId:
     <>
       <div className="space-y-3">
         {/* Search, then status tabs — same look as the Inbox list */}
-        <div className="h-8 flex items-center gap-1.5 ps-2.5 pe-1 rounded-[10px] bg-bg-light dark:bg-bg-dark border border-transparent focus-within:border-primary">
-          <Search className="h-3.5 w-3.5 flex-shrink-0 text-muted-light dark:text-muted-dark" />
+        <div className="h-10 flex items-center gap-2 ps-3 pe-1.5 rounded-[10px] bg-bg-light dark:bg-bg-dark border border-transparent focus-within:border-primary">
+          <Search className="h-4 w-4 flex-shrink-0 text-muted-light dark:text-muted-dark" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -204,7 +204,7 @@ function AiQuestionsList({ channelId, highlightId, accountFilter }: { channelId:
           {accountFilter && <span className="w-px h-4 bg-border-light dark:bg-border-dark flex-shrink-0" />}
           {accountFilter}
         </div>
-        <div role="tablist" aria-label="الحالة" className="flex border-b border-border-light dark:border-border-dark">
+        <div role="tablist" aria-label="الحالة" className="flex -mx-5 border-b border-border-light dark:border-border-dark">
           {FILTERS.map((f) => {
             const on = filter === f.key;
             const count = f.key === 'all' ? mine.length : mine.filter((x) => x.status === f.key).length;
