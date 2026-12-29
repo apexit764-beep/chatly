@@ -307,6 +307,9 @@ const StatusBadge = ({ status }: { status: NumberStatus }): JSX.Element => (
 );
 
 /* ── أرقامي ─────────────────────────────────────────────────────────── */
+type NumberView = 'all' | 'active' | 'action' | 'docs' | 'ended';
+const NUMBER_VIEWS: [NumberView, string][] = [['all', 'الكل'], ['active', 'مفعّل'], ['action', 'تحتاج إجراء'], ['docs', 'بانتظار المستندات أو الدفع'], ['ended', 'انتهى']];
+
 function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const routeLabel = useRouteLabel();
@@ -314,7 +317,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   const canUse = usePermission().has('numbers.use');
   const logs = useNumbersStore((s) => s.logs);
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'all' | 'action' | 'missed'>('all');
+  const [view, setView] = useState<NumberView>('all');
   const openPhone = useSoftphoneStore((s) => s.openPhone);
   const [topUpFor, setTopUpFor] = useState<string | null>(null);
   // The number stays known while its dialog closes.
@@ -341,16 +344,14 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   }
   const list = numbers.filter((n) => {
     if (view === 'action' && !needsAction(n)) return false;
-    if (view === 'missed' && !missedOf(n.id)) return false;
+    if (view === 'active' && n.status !== 'active') return false;
+    if (view === 'docs' && !['pending_docs', 'in_review', 'pending_payment'].includes(n.status)) return false;
+    if (view === 'ended' && n.status !== 'ended') return false;
     const digits = q.replace(/\D/g, '');
     return !q.trim() || (digits !== '' && n.e164.includes(digits)) || `${n.label} ${countryOf(n.country)?.nameAr ?? ''}`.includes(q.trim());
   });
-  // One toolbar instead of three big tiles: search, the views as chips with their counts, and the total balance.
-  const chips = [
-    { key: 'all', label: 'الكل', count: numbers.length, dot: '' },
-    { key: 'action', label: 'تحتاج إجراء', count: actionCount, dot: 'bg-danger', hint: 'دفع أو شحن أو مستندات' },
-    { key: 'missed', label: 'مكالمات فائتة', count: missedTotal, dot: 'bg-warning', hint: 'آخر 7 أيام' },
-  ] as const;
+  // Search, a status filter, the total balance; missed calls are activity, so they link to the call log.
+  const viewCount = (v: NumberView): number => numbers.filter((n) => v === 'all' || (v === 'action' ? needsAction(n) : v === 'active' ? n.status === 'active' : v === 'docs' ? ['pending_docs', 'in_review', 'pending_payment'].includes(n.status) : n.status === 'ended')).length;
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
@@ -358,27 +359,31 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
           <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
           <input aria-label="ابحث في أرقامي" placeholder="ابحث بالرقم أو الاسم أو الدولة" value={q} onChange={(e) => setQ(e.target.value)} className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary" />
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {chips.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              aria-pressed={view === c.key}
-              title={'hint' in c ? c.hint : undefined}
-              onClick={() => setView(c.key === 'all' || view === c.key ? 'all' : c.key)}
-              className={cn('h-9 px-3 rounded-full border text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors', view === c.key ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark text-muted-light dark:text-muted-dark hover:text-current')}
-            >
-              {c.dot && c.count > 0 && <span className={cn('h-2 w-2 rounded-full', c.dot)} />}
-              {c.label}
-              <span className="tabular-nums text-[11px] px-1.5 rounded-full bg-border-light/70 dark:bg-border-dark">{c.count}</span>
-            </button>
-          ))}
+        <div className="w-full sm:w-56">
+          <Select aria-label="الحالة" value={view} onChange={(e) => setView(e.target.value as NumberView)}>
+            {NUMBER_VIEWS.map(([k, l]) => <option key={k} value={k}>{k === 'all' ? `الحالة: ${l}` : l} ({viewCount(k)})</option>)}
+          </Select>
         </div>
+        {(view !== 'all' || q.trim()) && <button type="button" onClick={() => { setView('all'); setQ(''); }} className="text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}
         <span className="ms-auto inline-flex items-center gap-2 text-small text-muted-light dark:text-muted-dark">
           <Wallet className="h-4 w-4 text-success" /> مجموع الأرصدة
           <b className="tabular-nums text-text-light dark:text-text-dark">{moneyExact(numbers.reduce((t, n) => t + n.balance, 0))}</b>
         </span>
       </div>
+      {(actionCount > 0 || missedTotal > 0) && view === 'all' && !q.trim() && (
+        <div className="flex flex-wrap gap-2">
+          {actionCount > 0 && (
+            <button type="button" onClick={() => setView('action')} className="h-8 px-3 rounded-lg bg-danger/5 border border-danger/20 text-[12.5px] text-danger inline-flex items-center gap-1.5 hover:bg-danger/10">
+              <AlertTriangle className="h-3.5 w-3.5" /> {actionCount} {actionCount > 2 && actionCount < 11 ? 'أرقام تحتاج' : 'رقم يحتاج'} إجراء — دفع أو شحن أو مستندات <span className="font-bold">عرضها</span>
+            </button>
+          )}
+          {missedTotal > 0 && (
+            <button type="button" onClick={() => navigate('/numbers?tab=log&filter=missed')} className="h-8 px-3 rounded-lg bg-warning/5 border border-warning/25 text-[12.5px] text-warning inline-flex items-center gap-1.5 hover:bg-warning/10">
+              <PhoneMissed className="h-3.5 w-3.5" /> {missedTotal} {missedTotal > 2 && missedTotal < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام <span className="font-bold">عرضها</span>
+            </button>
+          )}
+        </div>
+      )}
       {list.length === 0 ? <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد أرقام مطابقة.</p> : (
     <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
       <table className="w-full text-small">
@@ -3108,7 +3113,8 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
   const handledBy = useHandledBy();
   const navigate = useNavigate();
   const [num, setNum] = useState('');
-  const [kind, setKind] = useState<LogFilter>('all');
+  const [params] = useSearchParams();
+  const [kind, setKind] = useState<LogFilter>(() => LOG_FILTERS.find(([k]) => k === params.get('filter'))?.[0] ?? 'all');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const list = useMemo(() => allLogs
