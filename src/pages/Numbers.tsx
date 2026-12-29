@@ -972,15 +972,12 @@ function BuyNumbersPanel(): JSX.Element {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {rows.slice(0, limit).map((r) => (
                 <button key={r.e164} type="button" onClick={() => choosePick(r)} className="qn-card group text-start rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-4 flex flex-col gap-3">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Flag code={r.country.code} className="qn-flag-sm flex-shrink-0" />
-                      <span className="min-w-0">
-                        <b className="block text-[15px] font-extrabold leading-tight whitespace-nowrap"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></b>
-                        <span className="block text-[11px] text-muted-light dark:text-muted-dark mt-0.5">{r.country.nameAr}</span>
-                      </span>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Flag code={r.country.code} className="h-3.5 w-5 rounded-[3px] flex-shrink-0" />
+                      <b className="text-[15px] font-extrabold leading-tight whitespace-nowrap"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></b>
                     </span>
-                    <span className="flex items-center gap-1 text-muted-light dark:text-muted-dark pt-1" aria-label={r.offer.caps.map((c) => CAP_LABEL[c]).join('، ')}>
+                    <span className="flex items-center gap-1 text-muted-light dark:text-muted-dark" aria-label={r.offer.caps.map((c) => CAP_LABEL[c]).join('، ')}>
                       {r.offer.caps.includes('voice') && <Hint text="مكالمات"><Phone className="h-3.5 w-3.5" /></Hint>}
                       {r.offer.caps.includes('sms') && <Hint text="SMS"><MessageSquare className="h-3.5 w-3.5" /></Hint>}
                       {r.offer.caps.includes('whatsapp') && <Hint text="واتساب"><Send className="h-3.5 w-3.5" /></Hint>}
