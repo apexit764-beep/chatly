@@ -732,6 +732,13 @@ function availableRows(country: string, type: NumberType | '', contains: string)
 }
 
 const PAGE = 30;
+/** «+971 50 012 1900»: country code, then the national number in groups of 3–4 for readability. */
+function prettyE164(e164: string, dial?: string): string {
+  const cc = dial && e164.startsWith(dial) ? dial : e164.slice(0, 4);
+  const rest = e164.slice(cc.length);
+  const parts = rest.length > 7 ? [rest.slice(0, rest.length - 7), rest.slice(-7, -4), rest.slice(-4)] : [rest.slice(0, rest.length - 4), rest.slice(-4)];
+  return [cc, ...parts.filter(Boolean)].join(' ');
+}
 
 /** «شراء رقم» — a table of numbers on offer, filtered by country (Arab first), type and digits. */
 /** The old /numbers/buy page is now a tab of /numbers. */
@@ -747,7 +754,9 @@ function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
   const docs = useNumbersStore((s) => s.docs);
   const owned = useNumbersStore((s) => s.numbers);
-  const [stepNo, setStepNo] = useState<1 | 2 | 3 | 4>(1);
+  const [stepNo, setStepNo] = useState<1 | 2 | 3>(1);
+  const [countryQ, setCountryQ] = useState('');
+  const [allCountries, setAllCountries] = useState(false);
   const [country, setCountry] = useState('');
   const [type, setType] = useState<NumberType | ''>('');
   const [caps, setCaps] = useState<Capability[]>([]);
@@ -780,7 +789,7 @@ function BuyNumbersPanel(): JSX.Element {
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const go = (n: 1 | 2 | 3 | 4): void => { setStepNo(n); requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
+  const go = (n: 1 | 2 | 3): void => { setStepNo(n); requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
   const chooseCountry = (code: string): void => {
     if (!code) return;
     const c = countryOf(code);
@@ -790,15 +799,19 @@ function BuyNumbersPanel(): JSX.Element {
     go(2);
   };
   const chooseType = (tp: NumberType): void => { setType(tp); setPick(null); };
-  const choosePick = (r: Avail): void => { setPick(r); go(4); };
-  const reached = pick ? 4 : type ? 3 : country ? 2 : 1;
-  const STEPS = ['الدولة', 'نوع الرقم', 'اختيار الرقم', 'المراجعة والدفع'] as const;
+  const choosePick = (r: Avail): void => setPick(r);
+  const reached = type ? 3 : country ? 2 : 1;
+  const STEPS = ['الدولة', 'نوع الرقم', 'اختيار الرقم'] as const;
+  const cq = countryQ.trim();
+  const countryList = cq
+    ? withOffers.filter((c) => c.nameAr.includes(cq) || c.code.toLowerCase().includes(cq.toLowerCase()) || (c.dial ?? '').includes(cq.replace(/\D/g, '') || '§'))
+    : allCountries ? [...featured, ...withOffers.filter((c) => !BUY_FEATURED.includes(c.code))] : featured;
   const chip = (on: boolean, label: ReactNode, onClick: () => void, key: string): JSX.Element => (
     <button key={key} type="button" aria-pressed={on} onClick={onClick} className={cn('h-9 px-3.5 rounded-full border text-small font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5', on ? 'bg-primary text-white border-primary' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40')}>{on && <Check className="h-3.5 w-3.5" />}{label}</button>
   );
-  const docsBadge = (c: NumberCountry): JSX.Element => docsOk(c)
-    ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap"><Zap className="h-3 w-3" />{c.docs.length ? 'مستنداتك معتمدة' : 'تفعيل فوري'}</span>
-    : <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد اختيار الرقم، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">{docs[c.code]?.status === 'in_review' ? 'مستنداتك قيد المراجعة' : 'يتطلب مستندات'}</span></Hint>;
+  const docsBadge = (c: NumberCountry, short = false): JSX.Element => docsOk(c)
+    ? <Hint text={c.docs.length ? `مستنداتك لـ${c.nameAr} معتمدة، فيُفعَّل الرقم فور الدفع.` : 'لا تتطلب مستندات، ويُفعَّل الرقم فور الدفع.'}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap cursor-help"><Zap className="h-3 w-3" />{short ? 'فوري' : 'تفعيل فوري'}</span></Hint>
+    : <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد اختيار الرقم، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">{docs[c.code]?.status === 'in_review' ? (short ? 'قيد المراجعة' : 'مستنداتك قيد المراجعة') : short ? 'مستندات' : 'يتطلب مستندات'}</span></Hint>;
   const TYPE_ICON: Record<NumberType, typeof MapPin> = { local: MapPin, mobile: Smartphone, tollfree: Headphones };
   const summary = (
     <div className="flex flex-wrap items-center gap-2 text-small">
@@ -831,7 +844,7 @@ function BuyNumbersPanel(): JSX.Element {
       <nav aria-label="خطوات الشراء" className="rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark px-4 py-3.5 lg:px-6">
         <ol className="flex items-center">
           {STEPS.map((t, i) => {
-            const n = (i + 1) as 1 | 2 | 3 | 4;
+            const n = (i + 1) as 1 | 2 | 3;
             const done = n < stepNo;
             const on = n === stepNo;
             const can = n <= reached && n !== stepNo;
@@ -855,23 +868,29 @@ function BuyNumbersPanel(): JSX.Element {
               <p className="text-body font-bold">اختر الدولة</p>
               <p className="text-[12.5px] text-muted-light dark:text-muted-dark">الدولة التي سيتصل منها عملاؤك أو تتصل بهم.</p>
             </div>
-            <div className="w-full sm:w-72"><CountryPicker value={country} onChange={chooseCountry} /></div>
+            <div className="w-full sm:w-72"><Input aria-label="ابحث عن دولة" placeholder="ابحث باسم الدولة أو رمزها" icon={<Search className="h-4 w-4" />} value={countryQ} onChange={(e) => setCountryQ(e.target.value)} /></div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-3">
-            {featured.map((c) => {
+          {countryList.length === 0 && <p className="text-small text-muted-light dark:text-muted-dark py-6 text-center">لا توجد دولة مطابقة.</p>}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {countryList.map((c) => {
               const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
               const sel = country === c.code;
               return (
                 <button key={c.code} type="button" aria-pressed={sel} onClick={() => chooseCountry(c.code)} className={cn('qn-card relative text-start rounded-card border p-3', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
                   <span className="flex items-start justify-between gap-2">
                     <span className="flex items-center gap-2 min-w-0"><Flag code={c.code} className="qn-flag-sm flex-shrink-0" /><span className="font-bold text-small truncate">{c.nameAr}</span></span>
-                    <span className="flex-shrink-0">{docsBadge(c)}</span>
+                    <span className="flex-shrink-0">{docsBadge(c, true)}</span>
                   </span>
                   <span className="block text-[12px] text-muted-light dark:text-muted-dark mt-2">من {moneyExact(min)} / شهر</span>
                 </button>
               );
             })}
           </div>
+          {!cq && (
+            <div className="text-center">
+              <Button size="sm" variant="secondary" onClick={() => setAllCountries((v) => !v)}>{allCountries ? 'عرض الدول الأكثر طلبًا فقط' : `عرض كل الدول (${withOffers.length})`}</Button>
+            </div>
+          )}
         </Card>
       )}
 
@@ -949,12 +968,19 @@ function BuyNumbersPanel(): JSX.Element {
           ) : view === 'cards' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {rows.slice(0, limit).map((r) => (
-                <button key={r.e164} type="button" onClick={() => choosePick(r)} className="qn-card text-start rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-3.5 flex flex-col gap-2.5">
-                  <p className="qn-num font-extrabold leading-tight"><Ltr>{r.e164}</Ltr></p>
-                  <span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className="text-[11px] px-1.5 py-0.5 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark whitespace-nowrap">{CAP_LABEL[c]}</span>)}</span>
-                  <span className="mt-auto flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-2.5">
-                    <span><b className="qn-price font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
-                    <span className="h-8 px-3 rounded-lg bg-primary text-white text-small font-semibold inline-flex items-center">اختيار</span>
+                <button key={r.e164} type="button" onClick={() => choosePick(r)} className="qn-card group text-start rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-4 flex flex-col gap-3">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 min-w-0"><Flag code={r.country.code} className="qn-flag-sm" /><span className="text-[12px] text-muted-light dark:text-muted-dark truncate">{r.country.nameAr} · {TYPE_LABEL[r.offer.type]}</span></span>
+                    <span className="flex items-center gap-1 text-muted-light dark:text-muted-dark" aria-label={r.offer.caps.map((c) => CAP_LABEL[c]).join('، ')}>
+                      {r.offer.caps.includes('voice') && <Hint text="مكالمات"><Phone className="h-3.5 w-3.5" /></Hint>}
+                      {r.offer.caps.includes('sms') && <Hint text="SMS"><MessageSquare className="h-3.5 w-3.5" /></Hint>}
+                      {r.offer.caps.includes('whatsapp') && <Hint text="واتساب"><Send className="h-3.5 w-3.5" /></Hint>}
+                    </span>
+                  </span>
+                  <span className="block text-center rounded-lg bg-bg-light dark:bg-bg-dark py-2.5 text-[1.2rem] font-extrabold tracking-wide"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></span>
+                  <span className="flex items-center justify-between gap-3">
+                    <span><b className="text-body font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
+                    <span className="h-8 px-3.5 rounded-lg bg-primary text-white text-small font-semibold inline-flex items-center group-hover:bg-primary-dark transition-colors">اختيار</span>
                   </span>
                 </button>
               ))}
@@ -962,16 +988,18 @@ function BuyNumbersPanel(): JSX.Element {
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
               <table className="w-full text-small">
-                <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
-                  <tr>{['الرقم', 'يدعم', 'الاشتراك الشهري', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
+                <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark text-[12px]">
+                  <tr>{['الرقم', 'النوع', 'يدعم', 'التفعيل', 'الاشتراك الشهري', ''].map((h, i) => <th key={i} className={cn('text-start font-semibold px-4 py-3 whitespace-nowrap', (i === 1 || i === 3) && 'hidden md:table-cell')}>{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
                   {rows.slice(0, limit).map((r) => (
-                    <tr key={r.e164} className="hover:bg-primary/[0.03]">
-                      <td className="px-3 py-2.5 whitespace-nowrap"><b className="text-body"><Ltr>{r.e164}</Ltr></b></td>
-                      <td className="px-3 py-2.5"><span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span></td>
-                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{moneyExact(r.offer.monthlyUsd)}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-end"><Button size="sm" className="text-white" onClick={() => choosePick(r)}>اختيار</Button></td>
+                    <tr key={r.e164} onClick={() => choosePick(r)} className="cursor-pointer hover:bg-primary/[0.04] transition-colors">
+                      <td className="px-4 py-3 whitespace-nowrap"><span className="flex items-center gap-2.5"><Flag code={r.country.code} className="qn-flag-sm" /><b className="text-body tracking-wide"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></b></span></td>
+                      <td className="hidden md:table-cell px-4 py-3 whitespace-nowrap">{TYPE_LABEL[r.offer.type]}</td>
+                      <td className="px-4 py-3"><span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span></td>
+                      <td className="hidden md:table-cell px-4 py-3 whitespace-nowrap">{docsBadge(r.country)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap"><b className="tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></td>
+                      <td className="px-4 py-3 whitespace-nowrap text-end"><Button size="sm" className="text-white" onClick={(e) => { e.stopPropagation(); choosePick(r); }}>اختيار</Button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -986,11 +1014,10 @@ function BuyNumbersPanel(): JSX.Element {
         </Card>
       )}
 
-      {stepNo === 4 && pick && (
+      {pick && (
         <BuyReview
           pick={pick}
-          summary={summary}
-          onBack={() => go(3)}
+          onBack={() => setPick(null)}
           onBought={(id, needsDocs) => navigate(`/numbers/${id}${needsDocs ? '?docs=1' : ''}`)}
         />
       )}
@@ -1076,7 +1103,7 @@ function ActivateModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; on
 }
 
 /** Confirm a number from the table, then pay (or reserve while documents are reviewed). Who answers it and recording are set later in the number's settings. */
-function BuyReview({ pick, summary, onBack, onBought }: { pick: Avail; summary: ReactNode; onBack: () => void; onBought: (id: string, needsDocs: boolean) => void }): JSX.Element {
+function BuyReview({ pick, onBack, onBought }: { pick: Avail; onBack: () => void; onBought: (id: string, needsDocs: boolean) => void }): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const docs = useNumbersStore((s) => s.docs);
   const showToast = useUIStore((s) => s.showToast);
@@ -1094,6 +1121,7 @@ function BuyReview({ pick, summary, onBack, onBought }: { pick: Avail; summary: 
     if (!pick || !c || !offer) return;
     // Answered by the default department's agent until changed in the number's settings.
     const route = routeFor(defaultAnswer(), voice);
+    onBack();
     // Documents first: nothing is bought or charged until they're approved and the first month is paid.
     if (needsDocs) {
       const res = buy(c.code, offer.type, pick.e164, { paid: false, route, record });
@@ -1112,19 +1140,23 @@ function BuyReview({ pick, summary, onBack, onBought }: { pick: Avail; summary: 
     );
   };
   return (
-    <Card className="p-4 lg:p-5 space-y-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <p className="text-body font-bold">راجع طلبك</p>
-          <p className="text-[12.5px] text-muted-light dark:text-muted-dark">تأكد من التفاصيل قبل الدفع.</p>
-        </div>
-        {summary}
-      </div>
+    <Modal
+      open
+      onClose={onBack}
+      title="المراجعة والدفع"
+      size="xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onBack}>إلغاء</Button>
+          <Button className="text-white" onClick={doBuy}>{needsDocs ? (docState === 'in_review' ? 'متابعة' : 'متابعة لرفع المستندات') : `انتقل للدفع · ${moneyExact(total)}`}</Button>
+        </>
+      }
+    >
       {c && offer && (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] gap-4 text-small">
           <div className="space-y-4">
             <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
-              <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><b className="text-body"><Ltr>{pick.e164}</Ltr></b></span>} />
+              <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><b className="text-body tracking-wide"><Ltr>{prettyE164(pick.e164, c.dial)}</Ltr></b></span>} />
               <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
               <Row k="يدعم" v={offer.caps.map((x) => CAP_LABEL[x]).join('، ')} />
               <Row k="الاشتراك الشهري" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
@@ -1164,11 +1196,7 @@ function BuyReview({ pick, summary, onBack, onBought }: { pick: Avail; summary: 
           </div>
         </div>
       )}
-      <div className="flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-4">
-        <Button variant="secondary" onClick={onBack}><ArrowRight className="h-4 w-4" /> رجوع</Button>
-        <Button className="text-white" onClick={doBuy}>{needsDocs ? (docState === 'in_review' ? 'متابعة' : 'متابعة لرفع المستندات') : `انتقل للدفع · ${moneyExact(total)}`}</Button>
-      </div>
-    </Card>
+    </Modal>
   );
 }
 
