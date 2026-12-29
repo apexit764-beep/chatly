@@ -267,7 +267,7 @@ function Editor({ initial, isNew, numberId }: { initial: IvrMenu; isNew: boolean
               </>
             )}
           </Section>
-          <Section title="البريد الصوتي" hint={usesVoicemail(f) ? 'يترك المتصل رسالته، وتصل للفريق في سجل المكالمات مع التسجيل.' : 'غير مستخدم الآن — اختره لخيار، أو لما بعد عدم الضغط، أو لخارج مواعيد العمل.'}>
+          <Section title="البريد الصوتي" hint={usesVoicemail(f) ? 'يترك المتصل رسالته، وتصل للفريق في سجل المكالمات مع التسجيل.' : 'غير مستخدم حاليًا. يمكن اختياره لأحد الخيارات، أو عند عدم الضغط، أو خارج مواعيد العمل.'}>
             <Textarea label="ما يسمعه المتصل قبل التسجيل" rows={2} maxLength={IVR_MAX_TEXT} value={f.voicemail.greeting} onChange={(e) => set({ voicemail: { ...f.voicemail, greeting: e.target.value } })} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select label="أقصى مدة للرسالة" value={f.voicemail.maxSec} onChange={(e) => set({ voicemail: { ...f.voicemail, maxSec: Number(e.target.value) } })}>

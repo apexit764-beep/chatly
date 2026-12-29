@@ -89,7 +89,7 @@ export function TargetPicker({
       {value.kind === 'external' && (
         <Input aria-label="الرقم الخارجي" dir="ltr" placeholder="+9689xxxxxxx" value={value.phone ?? ''} disabled={disabled} onChange={(e) => onChange({ ...value, phone: e.target.value })} />
       )}
-      {value.kind === 'ai_voice' && <p className="text-[12px] text-muted-light dark:text-muted-dark self-center">يرد بإعدادات تاب «المساعد الصوتي».</p>}
+      {value.kind === 'ai_voice' && <p className="text-[12px] text-muted-light dark:text-muted-dark self-center">يرد وفق إعدادات تبويب «المساعد الصوتي».</p>}
       {value.kind === 'voicemail' && <p className="text-[12px] text-muted-light dark:text-muted-dark self-center">بإعدادات «البريد الصوتي» في الأسفل.</p>}
       {value.kind === 'repeat' && <p className="text-[12px] text-muted-light dark:text-muted-dark self-center">يسمع المتصل الخيارات مرة أخرى.</p>}
       {value.kind === 'message' && (

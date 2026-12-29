@@ -8,9 +8,9 @@ import { cn } from '@/utils/cn';
 const MAX_MB = 10;
 const ALLOWED = /\.(pdf|jpe?g|png)$/i;
 const DOC_HINT: Record<DocKey, string> = {
-  cr: 'نسخة سارية وواضحة باسم شركتك',
-  address: 'مثل فاتورة خدمات أو عقد إيجار',
-  id: 'جواز سفر أو بطاقة هوية سارية',
+  cr: 'نسخة سارية باسم الشركة',
+  address: 'فاتورة خدمات أو عقد إيجار',
+  id: 'جواز سفر أو هوية سارية',
 };
 
 interface Picked {
@@ -77,7 +77,7 @@ function DocRow({ doc, file, onPick }: { doc: DocKey; file?: Picked; onPick: (f?
           </button>
         )}
       </div>
-      {error && <p role="alert" className="mt-1.5 text-[12px] font-medium text-danger">{error}{file ? ' بقي الملف السابق.' : ''}</p>}
+      {error && <p role="alert" className="mt-1.5 text-[12px] font-medium text-danger">{error}{file ? ' تم الاحتفاظ بالملف السابق.' : ''}</p>}
     </div>
   );
 }
@@ -112,9 +112,9 @@ export function DocsModal({ country, onClose }: { country: string | null; onClos
     >
       {c && (
         <div className="space-y-4">
-          <p className="text-small text-muted-light dark:text-muted-dark">الجهة المنظِّمة في {c.nameAr} تطلب مستندات شركتك قبل تفعيل الرقم. ترفعها مرة واحدة، وتُستخدم لكل أرقامك في الدولة نفسها.</p>
+          <p className="text-small text-muted-light dark:text-muted-dark">تشترط {c.nameAr} توثيق شركتك قبل تفعيل الرقم. تُرفع المستندات مرة واحدة، وتسري على كل أرقامك في الدولة.</p>
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] font-semibold">
-            {['ارفع المستندات', 'نراجعها', 'ادفع الشهر الأول', 'يتفعّل الرقم'].map((t, i) => (
+            {['رفع المستندات', 'المراجعة', 'دفع الاشتراك', 'تفعيل الرقم'].map((t, i) => (
               <li key={t} className={cn('inline-flex items-center gap-1.5', i ? 'text-muted-light dark:text-muted-dark' : 'text-primary dark:text-blue-300')}>
                 {i > 0 && <span aria-hidden className="h-px w-4 bg-slate-300 dark:bg-slate-600" />}
                 <span className={cn('h-5 w-5 rounded-full inline-flex items-center justify-center text-[11px] tabular-nums', i ? 'bg-border-light dark:bg-border-dark' : 'bg-primary text-white')}>{i + 1}</span>
@@ -127,7 +127,7 @@ export function DocsModal({ country, onClose }: { country: string | null; onClos
           </div>
           <div className="flex items-center justify-between gap-3 flex-wrap text-[12px] text-muted-light dark:text-muted-dark">
             <span>PDF أو JPG أو PNG، حتى {MAX_MB} MB لكل ملف.</span>
-            <span className={cn('font-semibold', complete && 'text-success')}>{complete ? 'كل المستندات جاهزة للإرسال' : `أُضيف ${added} من ${c.docs.length}`}</span>
+            <span className={cn('font-semibold', complete && 'text-success')}>{complete ? 'المستندات مكتملة' : `${added} من ${c.docs.length} مستندات`}</span>
           </div>
         </div>
       )}

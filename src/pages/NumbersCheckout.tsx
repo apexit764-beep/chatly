@@ -46,7 +46,7 @@ export default function NumbersCheckout(): JSX.Element {
   const local = order.usd * currency.rate;
 
   const renewal = order.kind === 'pay' && !!order.renewal;
-  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد رسوم الرقم الشهرية' : 'شراء رقم — الشهر الأول';
+  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد الاشتراك الشهري' : 'شراء رقم — الاشتراك الأول';
   const pay = (): void => {
     if (newInvalid) return;
     setStep('processing');
@@ -144,13 +144,13 @@ export default function NumbersCheckout(): JSX.Element {
               {order.kind !== 'topup' && (
                 <div className="flex justify-between">
                   <span className="opacity-80">التجديد</span>
-                  <span className="font-semibold">{order.balanceUsd ? 'الرسوم فقط، شهريًا من بطاقتك' : 'شهريًا من بطاقتك'}</span>
+                  <span className="font-semibold">{order.balanceUsd ? 'الاشتراك وحده، شهريًا من بطاقتك' : 'شهريًا من بطاقتك'}</span>
                 </div>
               )}
               {order.kind !== 'topup' && !!order.balanceUsd && (
                 <>
                   <div className="flex justify-between">
-                    <span className="opacity-80">رسوم الشهر الأول</span>
+                    <span className="opacity-80">الاشتراك الأول</span>
                     <span className="font-semibold tabular-nums">{moneyExact(order.usd - order.balanceUsd)}</span>
                   </div>
                   <div className="flex justify-between">

@@ -11,7 +11,7 @@ export function voiceAvailability(): VoiceAvailability {
 }
 
 export const VOICE_BLOCKED: Record<Exclude<VoiceAvailability, 'available'>, { title: string; text: string }> = {
-  plan: { title: 'المساعد الصوتي غير متاح في باقتك', text: 'رقّ باقتك لتفعيل المساعد الصوتي بالذكاء الاصطناعي على أرقامك.' },
+  plan: { title: 'المساعد الصوتي غير متاح في باقتك', text: 'قم بترقية باقتك لتفعيل المساعد الصوتي على أرقامك.' },
   off: { title: 'المساعد الصوتي غير متاح حاليًا', text: 'الخدمة متوقفة مؤقتًا، والمكالمات على أرقامك ترن عند الموظف الاحتياطي لكل رقم.' },
   suspended: { title: 'أوقفته الإدارة', text: 'أوقفت إدارة Qhub المساعد الصوتي لحسابك، والمكالمات ترن عند الموظف الاحتياطي لكل رقم. تواصل مع الدعم لإعادة تفعيله.' },
 };

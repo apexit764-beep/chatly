@@ -197,7 +197,7 @@ export default function Numbers(): JSX.Element {
       <div>
         <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
         <p className="text-body text-muted-light dark:text-muted-dark mt-1">
-          أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.
+          أرقام هاتف لشركتك في أي دولة، للاتصال بعملائك ومراسلتهم والرد عليهم من Qhub.
           {numbers.length > 0 && <button type="button" onClick={() => setHowOpen((v) => !v)} className="ms-2 text-small font-semibold text-primary hover:underline">{howOpen ? 'إخفاء الشرح' : 'كيف تعمل؟'}</button>}
         </p>
       </div>
@@ -295,7 +295,7 @@ function useRouteLabel(): (n: OwnedNumber) => string {
     const person = names.length ? `${who}${dept ? ` · ${dept.name}` : ''}` : dept ? `قسم ${dept.name}` : 'لم يُحدَّد موظف';
     if (n.route.kind === 'ivr') {
       const m = menus.find((x) => x.id === n.route.menuId);
-      return `القائمة الصوتية «${m?.name ?? '—'}»${m?.active === false ? ' — متوقفة، ترن عند الموظف' : ''}`;
+      return `القائمة الصوتية «${m?.name ?? '—'}»${m?.active === false ? ' — متوقفة، وتُحوَّل المكالمات إلى الموظف' : ''}`;
     }
     if (n.route.kind === 'ai') return 'المساعد الصوتي (AI)';
     return person;
@@ -792,7 +792,7 @@ function BuyNumbersPanel(): JSX.Element {
         {cur && cur.offers.length === 0 ? (
           <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">الأرقام في {cur.nameAr} غير متاحة حاليًا.</p>
         ) : rows.length === 0 ? (
-          <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">لا توجد أرقام بهذا البحث — جرّب أرقامًا أخرى أو دولة أخرى.</p>
+          <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">لا توجد أرقام مطابقة. جرّب أرقامًا أو دولة أخرى.</p>
         ) : (
           <>
             <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
@@ -915,7 +915,7 @@ function ActivateModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; on
       <div className="space-y-4 text-small">
         <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
           <Row k="الرقم" v={<Ltr>{n.e164}</Ltr>} />
-          <Row k="رسوم الشهر الأول" v={moneyExact(n.monthlyUsd)} />
+          <Row k="الاشتراك الأول" v={moneyExact(n.monthlyUsd)} />
         </div>
         <StartBalancePicker e164={n.e164} value={start} onChange={setStart} />
         <TotalRow usd={total} />
@@ -948,7 +948,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
     if (needsDocs) {
       const res = buy(c.code, offer.type, pick.e164, { paid: false, route, record });
       if (res.error || !res.id) return showToast(res.error ?? 'تعذّر إضافة الرقم', 'error');
-      showToast(docState === 'in_review' ? 'أُضيف الرقم بانتظار اعتماد مستنداتك' : 'أُضيف الرقم — ارفع المستندات لاعتماده', 'success');
+      showToast(docState === 'in_review' ? 'تمت إضافة الرقم، وهو بانتظار اعتماد المستندات' : 'تمت إضافة الرقم. ارفع المستندات لاعتماده', 'success');
       return onBought(res.id, docState !== 'in_review');
     }
     pay(
@@ -987,10 +987,10 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
               <ShieldCheck className={cn('h-4 w-4 mt-0.5 flex-shrink-0', docState === 'approved' ? 'text-success' : 'text-warning')} />
               <span>
                 {docState === 'approved'
-                  ? `مستنداتك لـ${c.nameAr} معتمدة — الرقم يتفعّل فور الدفع.`
+                  ? `مستنداتك لـ${c.nameAr} معتمدة، ويُفعَّل الرقم فور الدفع.`
                   : docState === 'in_review'
-                    ? `مستنداتك لـ${c.nameAr} قيد المراجعة — تدفع الشهر الأول بعد اعتمادها.`
-                    : `تطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لن يُخصم شيء الآن: ترفع المستندات، وبعد اعتمادها تدفع الشهر الأول ويتفعّل الرقم.`}
+                    ? `مستنداتك لـ${c.nameAr} قيد المراجعة، ويُدفع الاشتراك بعد اعتمادها.`
+                    : `تتطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لا يُخصم أي مبلغ الآن، ويُدفع الاشتراك بعد اعتماد المستندات.`}
               </span>
             </div>
           )}
@@ -1079,7 +1079,7 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
   const doRelease = async (): Promise<void> => {
     const ok = await confirm({
       title: 'حذف الرقم؟',
-      message: `سيتوقف ${ltr(n.e164)} فورًا ويرجع للمزوّد، ولا يمكن استرجاعه لاحقًا. لا يُسترد ما تبقّى من رسوم الشهر ولا رصيد الرقم.`,
+      message: `سيتوقف ${ltr(n.e164)} فورًا ويُلغى نهائيًا، ولا يمكن استرجاعه. لا يُسترد المتبقي من الاشتراك ولا رصيد الرقم.`,
       variant: 'danger',
       confirmText: 'نعم، احذف الرقم',
       cancelText: 'تراجع',
@@ -1098,7 +1098,7 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
       {voice && <div className="lg:col-span-2"><RecordToggle wide checked={record} onChange={setRecord} /></div>}
       <div className="lg:col-span-2 sticky bottom-3 z-20"><SaveBar dirty={dirty} onSave={save} onReset={reset} /></div>
       <div className="lg:col-span-2 flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-[12px] text-muted-light dark:text-muted-dark">حذف الرقم يوقفه نهائيًا ويعيده للمزوّد.</p>
+        <p className="text-[12px] text-muted-light dark:text-muted-dark">حذف الرقم يلغيه نهائيًا.</p>
         <Button variant="ghost" className="text-danger" onClick={() => void doRelease()}>حذف الرقم</Button>
       </div>
     </div>
@@ -1718,7 +1718,7 @@ function AutoTopUpModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; o
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-body font-semibold">اشحن رصيد الرقم تلقائيًا</p>
-            <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">عندما لا يكفي الرصيد لدقيقة واحدة، فلا تتوقف المكالمات.</p>
+            <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">عند نفاد الرصيد، لتستمر المكالمات دون توقف.</p>
           </div>
           <Switch label="الشحن التلقائي" checked={on} onChange={setOn} />
         </div>
@@ -1736,7 +1736,7 @@ function AutoTopUpModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; o
             <p className={cn('text-[12px] mt-3', cardOk ? 'text-muted-light dark:text-muted-dark' : 'font-semibold text-danger')}>
               {cardOk && card ? <>يُخصم من بطاقتك <bdi dir="ltr">{cardLabel(card)}</bdi>.</> : 'لا توجد بطاقة صالحة. أضف بطاقة من الإعدادات ثم فعّل الشحن التلقائي.'}
             </p>
-            {chargeNow && cardOk && <p className="text-[12px] font-semibold text-warning mt-1">رصيد الرقم نافد الآن، لذلك يُشحن {moneyExact(amount)} فور التفعيل.</p>}
+            {chargeNow && cardOk && <p className="text-[12px] font-semibold text-warning mt-1">نفد رصيد الرقم، لذلك يُشحن {moneyExact(amount)} فور التفعيل.</p>}
           </div>
         )}
       </div>
@@ -2024,7 +2024,7 @@ function Logs({ numberId, kind, onKind, canUse, canManage, onCall }: { numberId:
   );
 }
 
-const TX_LABEL = { topup: 'شحن', rental: 'رسوم الرقم الشهرية', call: 'مكالمة', sms: 'رسالة' } as const;
+const TX_LABEL = { topup: 'شحن', rental: 'الاشتراك الشهري', call: 'مكالمة', sms: 'رسالة' } as const;
 
 /** One number's balance history: top-ups and what its calls and texts cost. */
 const TX_PAGE = 10;
@@ -2453,7 +2453,7 @@ function NumberAiTab({ n, canManage, canUse, onDirty }: { n: OwnedNumber; canMan
       showToast(n.route.kind === 'ivr' ? 'تم تفعيل المساعد الصوتي، وأُوقف الرد الآلي على هذا الرقم' : n.forwardTo ? 'تم تفعيل المساعد الصوتي، وأُلغي تحويل المكالمات' : 'تم تفعيل المساعد الصوتي على هذا الرقم', 'success');
     } else {
       update(n.id, { route: { kind: 'agent', ...keep } });
-      showToast('تم إيقاف المساعد الصوتي — ترن المكالمات عند الموظف المسؤول', 'success');
+      showToast('تم إيقاف المساعد الصوتي، وتُحوَّل المكالمات إلى الموظف المسؤول', 'success');
     }
   };
 
@@ -2479,7 +2479,7 @@ function NumberAiTab({ n, canManage, canUse, onDirty }: { n: OwnedNumber; canMan
         tone="violet"
         icon={<Bot className="h-5 w-5" />}
         title="المساعد الصوتي على هذا الرقم"
-        desc={`يرحّب بالمتصل ويفهم طلبه ويجمع بياناته، ثم يلخّص المكالمة. ${rateMoney(VOICE_AI.perMinUsd)} للدقيقة من رصيد الرقم، إضافة إلى دقيقة الخط. أقصى مدة ${VOICE_AI.maxCallMinutes} دقائق، وبعدها تتحوّل للموظف المسؤول.`}
+        desc={`يرحّب بالمتصل ويفهم طلبه ويجمع بياناته، ثم يلخّص المكالمة. ${rateMoney(VOICE_AI.perMinUsd)} للدقيقة من رصيد الرقم، إضافة إلى دقيقة الخط. أقصى مدة ${VOICE_AI.maxCallMinutes} دقائق، ثم تُحوَّل المكالمة إلى الموظف المسؤول.`}
         checked={on}
         disabled={!canManage}
         onChange={setOn}
@@ -2659,7 +2659,7 @@ function NumberAiTab({ n, canManage, canUse, onDirty }: { n: OwnedNumber; canMan
                 <Input label="اسم المتصل (اختياري)" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
               <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-2">
-                {callerOk ? `رقم تجريبي يُسجَّل كرقم المتصل، ولن نتصل به. تُخصم دقائق المساعد فقط من رصيد ${ltr(n.e164)}.` : 'أدخل رقم هاتف صحيح'}
+                {callerOk ? `رقم تجريبي يُسجَّل كرقم المتصل، ولن يُتصل به فعليًا. تُخصم دقائق المساعد فقط من رصيد ${ltr(n.e164)}.` : 'أدخل رقم هاتف صحيح'}
               </p>
               {callerOk && <AiCallPanel key={testKey} numberId={null} billTo={n.id} settings={form} caller={caller.replace(/\s/g, '')} name={name.trim()} onLogged={() => undefined} />}
               {!callerOk && <Button disabled className="w-full" onClick={() => setTestKey((k) => k + 1)}>بدء المكالمة</Button>}
@@ -2721,7 +2721,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
           <li>لن تتمكن من إجراء مكالمات أو إرسال رسائل من هذا الرقم.</li>
           <li>تتوقف المكالمات الواردة وردود المساعد الصوتي إلى أن تشحن الرصيد.</li>
           <li>أرقامك الأخرى لا تتأثر، فلكل رقم رصيده.</li>
-          <li>الرقم يبقى مفعّلًا، فرسومه الشهرية تُدفع من بطاقتك.</li>
+          <li>يبقى الرقم مفعّلًا، لأن اشتراكه الشهري يُدفع من بطاقتك.</li>
         </ul>
         {!canTopUp && <p className="text-[12px] text-muted-light dark:text-muted-dark">تواصل مع مسؤول الحساب لشحن الرصيد.</p>}
       </div>
@@ -2877,7 +2877,7 @@ export function NumberDetailPage(): JSX.Element {
           : failed
             ? `تعذّر الخصم من بطاقتك. المحاولة التالية ${n.retryAt ? `${formatDate(n.retryAt)} ${formatTime(n.retryAt)}` : 'بعد 24 ساعة'}.`
             : n.status === 'pending_payment'
-              ? 'اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم.'
+              ? 'تم اعتماد المستندات. ادفع الاشتراك الأول لتفعيل الرقم.'
               : pending
                 ? 'تُدفع بعد اعتماد المستندات · من بطاقتك'
                 : !n.renewsAt
@@ -2908,7 +2908,7 @@ export function NumberDetailPage(): JSX.Element {
             ))}
           </dl>
           <div className="mt-3 pt-3 border-t border-border-light dark:border-border-dark flex items-center justify-between gap-3 text-[12px]">
-            <span className="text-muted-light dark:text-muted-dark">{n.autoRecharge.on ? `عند نفاد الرصيد نشحن ${moneyExact(n.autoRecharge.amountUsd)} تلقائيًا من بطاقتك` : 'الشحن التلقائي غير مفعّل'}</span>
+            <span className="text-muted-light dark:text-muted-dark">{n.autoRecharge.on ? `عند نفاد الرصيد يُشحن ${moneyExact(n.autoRecharge.amountUsd)} تلقائيًا من بطاقتك` : 'الشحن التلقائي غير مفعّل'}</span>
             {canManage && !ended && <button type="button" onClick={() => setAutoOpen(true)} className="font-bold text-primary hover:underline flex-shrink-0">{n.autoRecharge.on ? 'تعديل' : 'تفعيل'}</button>}
           </div>
           {canManage && !ended && <Button size="sm" className="text-white mt-3 w-full" onClick={() => setTopUpOpen(true)}><Plus className="h-4 w-4" /> شحن الرصيد</Button>}
@@ -2919,7 +2919,7 @@ export function NumberDetailPage(): JSX.Element {
             <label className="flex items-center justify-between gap-3 rounded-xl border border-border-light dark:border-border-dark p-3 cursor-pointer">
               <span>
                 <span className="block text-small font-semibold">تجديد تلقائي</span>
-                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark">يُخصم {moneyExact(n.monthlyUsd)} من بطاقتك قبل موعد التجديد بـ {RENEWAL.chargeHoursBefore} ساعة. إن تعذّر نعيد المحاولة بعد {RENEWAL.retryAfterHours} ساعة، ثم ينتهي الإيجار.</span>
+                <span className="block text-[11.5px] text-muted-light dark:text-muted-dark">يُخصم {moneyExact(n.monthlyUsd)} من بطاقتك قبل موعد التجديد بـ {RENEWAL.chargeHoursBefore} ساعة. إن تعذّر الخصم، تُعاد المحاولة بعد {RENEWAL.retryAfterHours} ساعة، ثم ينتهي الاشتراك.</span>
               </span>
               <Switch label="تجديد تلقائي" checked={n.autoRenew} onChange={(v) => { update(n.id, { autoRenew: v }); }} />
             </label>
@@ -2979,18 +2979,18 @@ export function NumberDetailPage(): JSX.Element {
             </div>
 
             {n.status === 'pending_docs' && (
-              <Notice tone="warning" text={`ارفع مستندات ${c?.nameAr ?? ''} لاعتماد الرقم. بعد اعتمادها تدفع الشهر الأول ويتفعّل، وقبلها لا يمكن ضبط إعدادات الرقم.`}>
+              <Notice tone="warning" text={`ارفع مستندات ${c?.nameAr ?? ''} لاعتماد الرقم. تتاح إعدادات الرقم بعد الاعتماد ودفع الاشتراك.`}>
                 {canManage && <Button size="sm" className="text-white" onClick={() => setDocsFor(n.country)}><FileUp className="h-4 w-4" /> ارفع المستندات</Button>}
               </Notice>
             )}
-            {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة (من يوم إلى 3 أيام عمل). بعد اعتمادها تدفع الشهر الأول ويتفعّل الرقم، وقبلها لا يمكن ضبط إعداداته." />}
+            {n.status === 'in_review' && <Notice tone="info" text="المستندات قيد المراجعة (من يوم إلى 3 أيام عمل). تتاح إعدادات الرقم بعد الاعتماد ودفع الاشتراك." />}
             {n.status === 'pending_payment' && (
-              <Notice tone="info" text="اعتُمدت المستندات. ادفع الشهر الأول ليتفعّل الرقم وتضبط إعداداته.">
+              <Notice tone="info" text="تم اعتماد المستندات. ادفع الاشتراك الأول لتفعيل الرقم.">
                 {canManage && <Button size="sm" className="text-white" onClick={() => setActivateOpen(true)}>ادفع</Button>}
               </Notice>
             )}
             {failed && (
-              <Notice tone="danger" text={`تعذّر خصم الاشتراك من بطاقتك. نعيد المحاولة${n.retryAt ? ` ${`${formatDate(n.retryAt)} ${formatTime(n.retryAt)}`}` : ' بعد 24 ساعة'}، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`}>
+              <Notice tone="danger" text={`تعذّر خصم الاشتراك من بطاقتك. سنعيد المحاولة${n.retryAt ? ` ${`${formatDate(n.retryAt)} ${formatTime(n.retryAt)}`}` : ' بعد 24 ساعة'}، وإن تعذّر الدفع ينتهي الاشتراك ويتوقف الرقم.`}>
                 {canManage && <Button size="sm" className="text-white" onClick={payRenewal}>ادفع الآن</Button>}
               </Notice>
             )}
@@ -3140,7 +3140,7 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
         <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
           <table className="w-full text-small">
             <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark text-[12px]">
-              <tr>{['الطرف الآخر', 'النوع', 'على رقم', 'استلمها', 'المدة', 'الوقت', ''].map((h) => <th key={h} className="text-start font-semibold px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
+              <tr>{['الطرف الآخر', 'النوع', 'على رقم', 'المستلِم', 'المدة', 'الوقت', ''].map((h) => <th key={h} className="text-start font-semibold px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border-light dark:divide-border-dark">
               {rows.map((l) => {
@@ -3242,7 +3242,7 @@ function NumbersReports(): JSX.Element {
           <p className="font-bold mb-2">الموظفون</p>
           <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
             <table className="w-full text-small">
-              <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark text-[12px]"><tr><th className={th}>الموظف</th><th className={th}>رنّت عنده</th><th className={th}>ردّ</th><th className={th}>لم يرد</th><th className={th}>متوسط المكالمة</th></tr></thead>
+              <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark text-[12px]"><tr><th className={th}>الموظف</th><th className={th}>وردت إليه</th><th className={th}>ردّ</th><th className={th}>لم يرد</th><th className={th}>متوسط المكالمة</th></tr></thead>
               <tbody className="divide-y divide-border-light dark:divide-border-dark">
                 {byAgent.length === 0 ? <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-light dark:text-muted-dark">لا توجد مكالمات واردة في هذه الفترة.</td></tr> : byAgent.map((r) => (
                   <tr key={r.a.id}><td className="px-3 py-2.5 font-semibold">{r.a.name}</td><td className={td}>{r.rang}</td><td className={cn(td, 'text-success')}>{r.answered}</td><td className={cn(td, r.missed && 'text-danger')}>{r.missed}</td><td className={td}>{r.avg ? dur(r.avg) : '—'}</td></tr>
@@ -3273,7 +3273,7 @@ function NumbersReports(): JSX.Element {
 function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () => void }): JSX.Element {
   const steps = [
     ['اشترِ رقمًا', 'اختر الدولة ونوع الرقم (محلي أو موبايل أو 800). بعض الدول تطلب مستندات قبل التفعيل.', ShoppingCart],
-    ['حدّد مسار المكالمة', 'من يرد أولًا: فريقك مباشرة، أو قائمة صوتية، أو المساعد الصوتي — ومن يستلم بعدها.', Workflow],
+    ['حدّد مسار المكالمة', 'حدّد من يستقبل المكالمة أولًا: فريقك، أو قائمة صوتية، أو المساعد الصوتي، ثم من تُحوَّل إليه.', Workflow],
     ['اتصل واستقبل', 'من زر «لوحة الاتصال» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
   ] as const;
   return (
@@ -3367,7 +3367,7 @@ export function SoftphoneDrawer(): JSX.Element {
   const tabs = lines.length ? SOFT_TABS : SOFT_TABS.filter(([k]) => k === 'team');
   const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : 'team';
   return (
-    <Drawer open={open} onClose={close} side="end" title="لوحة الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو كلّم زملاءك مجانًا.'} width="w-full sm:w-[420px]">
+    <Drawer open={open} onClose={close} side="end" title="لوحة الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو بزملائك مجانًا.'} width="w-full sm:w-[420px]">
       <div className="space-y-4">
         {tabs.length > 1 && (
           <div role="tablist" className="grid grid-cols-3 border-b border-border-light dark:border-border-dark -mx-5 px-5">

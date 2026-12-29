@@ -46,7 +46,7 @@ export function NumberIvrTab({ n, canManage, onVoicemails }: { n: OwnedNumber; c
       showToast(n.route.kind === 'ai' ? 'تم تفعيل الرد الآلي، وأُوقف المساعد الصوتي على هذا الرقم' : n.forwardTo ? 'تم تفعيل الرد الآلي، وأُلغي تحويل المكالمات' : 'تم تفعيل الرد الآلي على هذا الرقم', 'success');
     } else {
       update(n.id, { route: { kind: 'agent', ...keep } });
-      showToast('تم إيقاف الرد الآلي — ترن المكالمات عند الموظف المسؤول', 'success');
+      showToast('تم إيقاف الرد الآلي، وتُحوَّل المكالمات إلى الموظف المسؤول', 'success');
     }
   };
 

@@ -672,7 +672,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     }
     if (n.autoRecharge.on) {
       get().topUp(numberId, n.autoRecharge.amountUsd, 'شحن تلقائي — Visa •••• 4242');
-      notify('numbers.manage', 'شحن تلقائي', `شحنّا ${moneyExact(n.autoRecharge.amountUsd)} في رصيد ${ltr(n.e164)} من بطاقتك.`, `/numbers/${n.id}?tab=tx`);
+      notify('numbers.manage', 'شحن تلقائي', `تم شحن ${moneyExact(n.autoRecharge.amountUsd)} في رصيد ${ltr(n.e164)} من بطاقتك.`, `/numbers/${n.id}?tab=tx`);
       return;
     }
     if (before >= minMinuteUsd()) {
@@ -911,7 +911,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
                 'numbers.manage',
                 `يتجدد رقم بعد ${d === 5 ? '5' : '3'} أيام`,
                 n.autoRenew
-                  ? `يتجدد ${ltr(n.e164)} في ${date}. سنخصم ${fee(n)} من بطاقتك قبل الموعد بيومين، فتأكد أنها صالحة وفيها رصيد كافٍ.`
+                  ? `يتجدد ${ltr(n.e164)} في ${date}. سيُخصم ${fee(n)} من بطاقتك قبل الموعد بيومين، فتأكد من صلاحيتها وكفاية رصيدها.`
                   : `ينتهي اشتراك ${ltr(n.e164)} في ${date}، والتجديد التلقائي متوقف. جدّده قبل الموعد ليبقى الرقم فعّالًا.`,
                 link(n),
               );
@@ -922,7 +922,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
           if (n.autoRenew && left <= RENEWAL.chargeHoursBefore * H) {
             changed = true;
             if (chargeOk(n)) {
-              notify('numbers.manage', 'تم تجديد رقم', `خصمنا ${fee(n)} من بطاقتك، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
+              notify('numbers.manage', 'تم تجديد رقم', `تم خصم ${fee(n)} من بطاقتك، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
               n = renewed(n);
             } else {
               notify('numbers.manage', 'تعذّر تجديد رقم', `تعذّر خصم ${fee(n)} من بطاقتك لتجديد ${ltr(n.e164)}. سنحاول مرة أخرى بعد 24 ساعة، وإن تعذّر الدفع ينتهي الاشتراك ويتوقف الرقم.`, link(n));
