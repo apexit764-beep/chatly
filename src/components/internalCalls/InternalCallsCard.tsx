@@ -20,7 +20,7 @@ const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padS
  * colleagues to call for free from the browser, and the signed-in person's own log. A red count
  * shows calls they missed since they last opened the log.
  */
-export function InternalCallsCard(): JSX.Element {
+export function InternalCallsCard({ bare }: { bare?: boolean } = {}): JSX.Element {
   useAuthStore((s) => s.user?.agentId);
   const agents = useDataStore((s) => s.agents);
   const log = useInternalCallStore((s) => s.log);
@@ -45,15 +45,15 @@ export function InternalCallsCard(): JSX.Element {
   useEffect(() => { if (tab === 'log' && missed) markSeen(); }, [tab, missed, markSeen]);
 
   return (
-    <div className="bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card overflow-hidden">
-      <div className="px-5 pt-5 pb-3 border-b border-border-light dark:border-border-dark">
-        <p className="font-bold inline-flex items-center gap-2">
+    <div className={cn(!bare && 'bg-white dark:bg-surface-dark border border-border-light dark:border-border-dark rounded-card overflow-hidden')}>
+      <div className={cn(bare ? 'pb-3' : 'px-5 pt-5 pb-3 border-b border-border-light dark:border-border-dark')}>
+        {!bare && <p className="font-bold inline-flex items-center gap-2">
           <PhoneCall className="h-4 w-4 text-success" /> المكالمات الداخلية
           {missed > 0 && (
             <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center" aria-label={`${missed} لم يُرد عليها`}>{missed}</span>
           )}
-        </p>
-        <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">مكالمات صوتية مجانية مع زملائك من المتصفح.</p>
+        </p>}
+        <p className={cn('text-[12px] text-muted-light dark:text-muted-dark', !bare && 'mt-0.5')}>مكالمات صوتية مجانية مع زملائك من المتصفح، لا تُخصم من أي رصيد.</p>
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-bg-light dark:bg-bg-dark p-1">
           {(['team', 'log'] as Tab[]).map((k) => (
             <button
@@ -63,7 +63,7 @@ export function InternalCallsCard(): JSX.Element {
               aria-pressed={tab === k}
               className={cn('h-8 rounded-md text-small font-semibold inline-flex items-center justify-center gap-1.5', tab === k ? 'bg-white dark:bg-surface-dark shadow-sm text-primary' : 'text-muted-light dark:text-muted-dark')}
             >
-              {k === 'team' ? 'الزملاء' : 'السجل'}
+              {k === 'team' ? 'الزملاء' : bare ? 'مكالماتي الداخلية' : 'السجل'}
               {k === 'log' && missed > 0 && <span className="h-4 min-w-4 px-1 rounded-full bg-danger text-white text-[10px] leading-4">{missed}</span>}
             </button>
           ))}
@@ -72,7 +72,7 @@ export function InternalCallsCard(): JSX.Element {
 
       {tab === 'team' ? (
         <>
-          <div className="px-3 pt-3">
+          <div className={cn(!bare && 'px-3 pt-3')}>
             <div className="relative">
               <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
               <input
@@ -83,7 +83,7 @@ export function InternalCallsCard(): JSX.Element {
               />
             </div>
           </div>
-          <div className="max-h-[320px] overflow-y-auto py-2">
+          <div className={cn('overflow-y-auto py-2', bare ? '-mx-5' : 'max-h-[320px]')}>
             {colleagues.length === 0 ? (
               <p className="text-small text-muted-light dark:text-muted-dark py-6 text-center">لا يوجد زملاء بهذا الاسم.</p>
             ) : colleagues.map((a) => (
@@ -102,7 +102,7 @@ export function InternalCallsCard(): JSX.Element {
           </div>
         </>
       ) : (
-        <div className="max-h-[360px] overflow-y-auto py-1">
+        <div className={cn('overflow-y-auto py-1', bare ? '-mx-5' : 'max-h-[360px]')}>
           {rows.length === 0 ? (
             <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد مكالمات داخلية بعد.</p>
           ) : rows.map((l) => {

@@ -331,6 +331,14 @@ export function rateTo(e164: string): { callUsd: number; smsUsd: number; known: 
   return r ? { ...r, known: true } : { ...DEFAULT_RATE, known: false };
 }
 
+export type RingStrategy = 'rotate' | 'order' | 'all';
+export const RING_STRATEGY: Record<RingStrategy, { label: string; desc: string }> = {
+  rotate: { label: 'بالدور', desc: 'ترن عند الموظف المتاح الذي مرّ أطول وقت على آخر مكالمة استقبلها.' },
+  order: { label: 'بالترتيب', desc: 'ترن عند أول موظف متاح في القائمة، وإن لم يرد تنتقل للتالي.' },
+  all: { label: 'الكل معًا', desc: 'ترن عند كل الموظفين المتاحين في نفس الوقت، ويستلمها أول من يرد.' },
+};
+export const NO_ANSWER_VOICEMAIL = 'اترك رسالتك بعد الصافرة، وسنعاود الاتصال بك في أقرب وقت.';
+
 export interface OwnedNumber {
   id: string;
   e164: string;
@@ -349,6 +357,12 @@ export interface OwnedNumber {
     agentIds?: string[];
     menuId?: string;
     departmentId?: string;
+    /** How a call picks among `agentIds`: rotate (longest since last call), order (first free in the list), all (rings everyone free; the first to answer takes it). */
+    strategy?: RingStrategy;
+    /** Seconds a call rings at one agent before it moves on. */
+    ringSec?: number;
+    /** When no agent answers: the apology message, or a voicemail. */
+    noAnswer?: 'message' | 'voicemail';
   };
   /* kind 'ai': the AI voice assistant answers; `id` is the backup agent it hands calls to.
      kind 'ivr': the voice menu `menuId` answers; `id` is the backup agent (menu off or failed). */
@@ -792,8 +806,8 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
         .map((id) => agents.find((a) => a.id === id))
         .filter((a): a is NonNullable<typeof a> => !!a && !a.isAi && a.status === 'online' && !onCall.includes(a.id));
       if (free.length === 0) return null;
-      // Longest since their last call first; never called counts as longest.
-      free.sort((a, b) => (lastRangAt[a.id] ?? '').localeCompare(lastRangAt[b.id] ?? ''));
+      // rotate: longest since their last call first (never called counts as longest). order / all: the list's order.
+      if ((n.route.strategy ?? 'rotate') === 'rotate') free.sort((a, b) => (lastRangAt[a.id] ?? '').localeCompare(lastRangAt[b.id] ?? ''));
       const pick = free[0].id;
       set((s) => ({ lastRangAt: { ...s.lastRangAt, [pick]: new Date().toISOString() } }));
       return pick;
@@ -804,9 +818,10 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       // All busy: the line answers to play the message, so one inbound minute is charged.
       if (routed?.allBusy) {
         const cost = r4(countryOf(n.country)?.inboundPerMinUsd ?? 0);
-        set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: 10, costUsd: cost, status: 'missed', allBusy: true }, ...s.logs] }));
-        notify('numbers.view', 'مكالمة فائتة', `اتصل ${ltr(from)} على ${n.label} وكان جميع الموظفين مشغولين.`, `/numbers/${n.id}?tab=logs`);
-        if (cost > 0) charge(numberId, cost, 'call', `مكالمة واردة من ${from} — 1 د · جميع الموظفين مشغولون`);
+        const vm = n.route.noAnswer === 'voicemail';
+        set((s) => ({ logs: [{ id: uid('l'), at: iso(), numberId, kind: 'call_in', peer: from, durationSec: vm ? 35 : 10, costUsd: cost, status: 'missed', allBusy: true, voicemail: vm ? { transcript: 'مرحبًا، أردت الاستفسار عن طلبي، أرجو الاتصال بي.', departmentId: n.route.departmentId ?? '' } : undefined }, ...s.logs] }));
+        notify('numbers.view', vm ? 'بريد صوتي جديد' : 'مكالمة فائتة', vm ? `ترك ${ltr(from)} رسالة صوتية على ${n.label}.` : `اتصل ${ltr(from)} على ${n.label} وكان جميع الموظفين مشغولين.`, `/numbers/${n.id}?tab=logs`);
+        if (cost > 0) charge(numberId, cost, 'call', `مكالمة واردة من ${from} — 1 د · ${vm ? 'بريد صوتي' : 'جميع الموظفين مشغولون'}`);
         save();
         return;
       }

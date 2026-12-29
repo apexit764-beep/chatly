@@ -28,6 +28,7 @@ import { useLanguageStore } from '@/store/useLanguageStore';
 import { Avatar, useConfirm } from '@components/ui';
 import { HeaderSearch } from '@components/ui/HeaderSearch';
 import { AiQuestionsHeaderButton } from '@components/aiQuestions/AiQuestionsSection';
+import { SoftphoneButton } from '@components/numbers/SoftphoneButton';
 import { getAppMode } from '@/utils/mode';
 import { timeAgo } from '@/utils/format';
 import { cn } from '@/utils/cn';
@@ -166,6 +167,7 @@ export function TopHeader(): JSX.Element {
         >
           <BookOpen className="h-[18px] w-[18px]" />
         </NavLink>
+        {getAppMode() === 'client' && <SoftphoneButton />}
         {getAppMode() === 'client' && <AiQuestionsHeaderButton />}
         <div className="relative">
           <button
