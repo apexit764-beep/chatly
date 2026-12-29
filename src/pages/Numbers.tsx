@@ -389,7 +389,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
       <table className="w-full text-small">
         <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
           <tr>
-            {([['الرقم'], ['الدولة والنوع', 1], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
+            {([['الرقم'], ['الدولة والنوع', 1], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-2.5 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -399,13 +399,16 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
             const lowSoon = isLive(n) && isLowBalance(n);
             return (
               <tr key={n.id} onClick={() => navigate(`/numbers/${n.id}`)} className="cursor-pointer hover:bg-primary/[0.04] transition-colors">
-                <td className="px-3 py-3">
+                <td className="px-2.5 py-2">
                   <span className="flex items-center gap-2 sm:gap-3">
-                    <span className="h-9 w-9 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} /></span>
+                    <span className="h-8 w-8 rounded-lg bg-bg-light dark:bg-bg-dark flex items-center justify-center flex-shrink-0"><Flag code={c?.code} /></span>
                     <span className="min-w-0">
                       <span className="flex items-center gap-0.5 whitespace-nowrap">
                         <Link to={`/numbers/${n.id}`} onClick={(e) => e.stopPropagation()} className="text-body font-bold hover:text-primary"><Ltr>{n.e164}</Ltr></Link>
                         <CopyNumber e164={n.e164} className="hidden sm:inline-flex h-7 w-7" />
+                        {missedOf(n.id) > 0 && (
+                          <Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} title={`${missedOf(n.id)} ${missedOf(n.id) > 2 && missedOf(n.id) < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام`} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link>
+                        )}
                       </span>
                       <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[14rem]">{n.label}</span>
                       <span className="md:hidden flex items-center gap-2 mt-1">
@@ -414,37 +417,36 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                           <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/numbers/${n.id}?pay=1`); }} className="text-[12px] font-bold text-primary hover:underline">ادفع</button>
                         )}
                       </span>
-                      {missedOf(n.id) > 0 && (
-                        <Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 text-[12px] font-semibold text-danger hover:underline mt-0.5"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id) === 1 ? 'مكالمة فائتة' : missedOf(n.id) === 2 ? 'مكالمتان فائتتان' : `فائتة: ${missedOf(n.id)}`}</Link>
-                      )}
                     </span>
                   </span>
                 </td>
-                <td className="hidden md:table-cell px-3 py-3 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
-                <td className="hidden md:table-cell px-3 py-3">
-                  <span className="flex flex-col items-start gap-1">
+                <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
+                <td className="hidden md:table-cell px-2.5 py-2">
+                  <span className="flex flex-col items-start gap-0.5">
                     <StatusBadge status={n.status} />
                     {canManage && n.status === 'pending_payment' && (
                       <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/numbers/${n.id}?pay=1`); }} className="text-[12px] font-bold text-primary hover:underline">ادفع</button>
                     )}
                   </span>
                 </td>
-                <td className="hidden md:table-cell px-3 py-3 max-w-[16rem]">
+                <td className="hidden md:table-cell px-2.5 py-2 max-w-[16rem]">
                   <span className="inline-flex items-center gap-1.5">
                     {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600 flex-shrink-0" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600 flex-shrink-0" /> : <Phone className="h-4 w-4 text-primary flex-shrink-0" />}
-                    <span className="line-clamp-2">{routeLabel(n)}</span>
+                    <span className="block min-w-0 truncate max-w-[8rem]" title={routeLabel(n)}>{routeLabel(n)}</span>
                   </span>
                 </td>
-                <td className={cn('px-3 py-3 whitespace-nowrap font-semibold tabular-nums', low ? 'text-danger' : lowSoon && 'text-warning')}>
-                  {moneyExact(n.balance)}
-                  {(low || lowSoon) && <span className="block text-[11px] font-medium">{low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'}</span>}
-                  {(low || lowSoon) && canManage && (
-                    <button type="button" onClick={(e) => { e.stopPropagation(); openTopUp(n.id); }} className="text-[12px] font-bold text-primary hover:underline">اشحن الآن</button>
-                  )}
+                <td className={cn('px-2.5 py-2 whitespace-nowrap font-semibold tabular-nums', low ? 'text-danger' : lowSoon && 'text-warning')}>
+                  <span className="inline-flex items-center gap-1.5">
+                    {(low || lowSoon) && <span title={low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'}><AlertTriangle className="h-3.5 w-3.5" /></span>}
+                    {moneyExact(n.balance)}
+                    {(low || lowSoon) && canManage && (
+                      <button type="button" title={low ? 'لا يكفي لدقيقة' : 'رصيد منخفض'} onClick={(e) => { e.stopPropagation(); openTopUp(n.id); }} className="text-[12px] font-bold text-primary hover:underline">· اشحن</button>
+                    )}
+                  </span>
                 </td>
-                <td className={cn('hidden md:table-cell px-3 py-3 whitespace-nowrap', n.status === 'payment_failed' && 'text-danger')}>
+                <td className={cn('hidden md:table-cell px-2.5 py-2 whitespace-nowrap', n.status === 'payment_failed' && 'text-danger')}>
                   {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : !n.renewsAt ? '—' : n.status === 'payment_failed' ? (
-                    <span className="flex flex-col items-start gap-0.5">
+                    <span className="inline-flex items-center gap-1.5">
                       <span className="font-semibold">فشل الدفع</span>
                       {canManage && (
                         <button
@@ -456,13 +458,13 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                           }}
                           className="text-[12px] font-bold text-primary hover:underline"
                         >
-                          ادفع الآن
+                          · ادفع الآن
                         </button>
                       )}
                     </span>
                   ) : formatDate(n.renewsAt)}
                 </td>
-                <td className="ps-0 pe-2 sm:px-3 py-3" onClick={(e) => e.stopPropagation()}>
+                <td className="ps-0 pe-2 sm:px-2.5 py-2" onClick={(e) => e.stopPropagation()}>
                   <span className="flex flex-col sm:flex-row items-center justify-end gap-2">
                     {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => openPhone({ numberId: n.id, tab: 'keypad' })}><Phone className="h-4 w-4" /></IconAction>}
                     {canManage && <IconAction label="شحن الرصيد" onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
@@ -489,7 +491,7 @@ function IconAction({ label, onClick, children, disabled }: { label: string; onC
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="h-9 w-9 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-light disabled:hover:border-border-light disabled:hover:bg-transparent"
+      className="h-8 w-8 rounded-full border border-border-light dark:border-border-dark inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-light disabled:hover:border-border-light disabled:hover:bg-transparent"
     >
       {children}
     </button>
@@ -3126,22 +3128,23 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
   const rows = list.slice((page - 1) * ALL_PAGE, page * ALL_PAGE);
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <div className="w-full sm:w-64">
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative w-full sm:w-72">
+          <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
+          <input aria-label="ابحث في السجل" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالرقم أو الاسم" className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary" />
+        </div>
+        <div className="w-full sm:w-56">
           <Select aria-label="الرقم" value={num} onChange={(e) => setNum(e.target.value)}>
-            <option value="">كل الأرقام</option>
-            {numbers.map((n) => <option key={n.id} value={n.id}>{ltr(n.e164)} · {n.label}</option>)}
+            <option value="">الرقم: كل الأرقام</option>
+            {numbers.map((n) => <option key={n.id} value={n.id}>{n.label} · {ltr(n.e164)}</option>)}
           </Select>
         </div>
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالرقم أو الاسم" className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary" />
+        <div className="w-full sm:w-48">
+          <Select aria-label="النوع" value={kind} onChange={(e) => setKind(e.target.value as LogFilter)}>
+            {LOG_FILTERS.map(([k, l]) => <option key={k} value={k}>{k === 'all' ? `النوع: ${l}` : l}</option>)}
+          </Select>
         </div>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {LOG_FILTERS.map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setKind(k)} className={cn('rounded-full border px-3 py-1 text-[12px] font-semibold', kind === k ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark text-muted-light dark:text-muted-dark')}>{l}</button>
-        ))}
+        {(num || kind !== 'all' || q.trim()) && <button type="button" onClick={() => { setNum(''); setKind('all'); setQ(''); }} className="text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}
       </div>
       {list.length === 0 ? (
         <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">لا توجد مكالمات أو رسائل هنا.</p>
