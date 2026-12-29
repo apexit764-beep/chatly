@@ -737,8 +737,8 @@ export function NumbersBuyPage(): JSX.Element {
 }
 
 /** Popular countries: the hero's flags and the country cards. */
-const BUY_FEATURED = ['US', 'GB', 'AE', 'EG', 'DE', 'CA', 'SA', 'OM'];
-const BUY_CSS = `.qn-hero{background:linear-gradient(120deg,#1D4ED8 0%,#2563EB 45%,#3B82F6 100%)}.qn-soft{color:rgba(255,255,255,.85)}.qn-stat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}.qn-flags{position:absolute;inset-inline-end:28px;top:50%;transform:translateY(-50%);align-items:center}.qn-flag{width:52px;height:38px;border-radius:8px;box-shadow:0 6px 16px rgba(16,24,40,.25);outline:2px solid rgba(255,255,255,.75);margin-inline-start:-12px}.qn-flags>*:nth-child(odd){transform:translateY(-8px)}.qn-flag-md{width:40px;height:28px;border-radius:6px;box-shadow:0 1px 3px rgba(16,24,40,.12)}.qn-flag-sm{width:28px;height:20px;border-radius:4px}.qn-card{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),border-color .2s}.qn-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,24,40,.08);border-color:rgba(37,99,235,.4)}.qn-sel{border-color:#2563EB;background:rgba(37,99,235,.05);box-shadow:0 0 0 3px rgba(37,99,235,.15)}.qn-off{opacity:.55;cursor:not-allowed}.qn-h{font-size:1.3rem;line-height:1.4}.qn-num{font-size:1.3rem}.qn-price{font-size:1.15rem}@media (min-width:1024px){.qn-h{font-size:1.55rem}}@media (min-width:1280px){.qn-cc{grid-template-columns:repeat(5,minmax(0,1fr))}}@media (prefers-reduced-motion:reduce){.qn-card{transition:none}.qn-card:hover{transform:none}}`;
+const BUY_FEATURED = ['AE', 'EG', 'KW', 'QA', 'BH', 'JO', 'MA', 'SA', 'OM', 'US', 'GB', 'DE', 'CA'];
+const BUY_CSS = `.qn-hero{background:linear-gradient(120deg,#1D4ED8 0%,#2563EB 45%,#3B82F6 100%)}.qn-soft{color:rgba(255,255,255,.85)}.qn-stat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}.qn-flag{width:40px;height:28px;border-radius:6px;box-shadow:0 4px 12px rgba(16,24,40,.25);outline:2px solid rgba(255,255,255,.7)}.qn-row{scrollbar-width:thin}.qn-flag-md{width:40px;height:28px;border-radius:6px;box-shadow:0 1px 3px rgba(16,24,40,.12)}.qn-flag-sm{width:28px;height:20px;border-radius:4px}.qn-card{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),border-color .2s}.qn-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,24,40,.08);border-color:rgba(37,99,235,.4)}.qn-sel{border-color:#2563EB;background:rgba(37,99,235,.05);box-shadow:0 0 0 3px rgba(37,99,235,.15)}.qn-off{opacity:.55;cursor:not-allowed}.qn-h{font-size:1.3rem;line-height:1.4}.qn-num{font-size:1.3rem}.qn-price{font-size:1.15rem}@media (min-width:1024px){.qn-h{font-size:1.55rem}}@media (prefers-reduced-motion:reduce){.qn-card{transition:none}.qn-card:hover{transform:none}}`;
 
 function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
@@ -767,8 +767,19 @@ function BuyNumbersPanel(): JSX.Element {
   const dirty = !!(country || type || caps.length || instant || contains || sort);
   const clear = (): void => { setCountry(''); setType(''); setCaps([]); setInstant(false); setContains(''); setSort(''); };
   const withOffers = NUMBER_COUNTRIES.filter((c) => c.offers.length > 0);
-  const featured = BUY_FEATURED.map(countryOf).filter((c): c is NumberCountry => !!c);
-  const minAll = Math.min(...featured.filter((c) => c.offers.length).flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
+  const featured = BUY_FEATURED.map(countryOf).filter((c): c is NumberCountry => !!c && c.offers.length > 0);
+  const minAll = Math.min(...featured.flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
+  const instantCount = withOffers.filter((c) => c.docs.length === 0).length;
+  const pickCountry = (code: string): void => { setCountry(code); document.getElementById('buy-step-3')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const step = (n: number, title: string, sub?: string, extra?: ReactNode): JSX.Element => (
+    <div className="flex items-end justify-between gap-3 flex-wrap mb-3">
+      <div className="flex items-start gap-2.5">
+        <span className="h-6 w-6 rounded-full bg-primary text-white text-[12px] font-bold inline-flex items-center justify-center flex-shrink-0 mt-0.5">{n}</span>
+        <div><p className="text-body font-bold">{title}</p>{sub && <p className="text-[12.5px] text-muted-light dark:text-muted-dark">{sub}</p>}</div>
+      </div>
+      {extra}
+    </div>
+  );
   const chip = (on: boolean, label: ReactNode, onClick: () => void, key: string, disabled?: boolean, title?: string): JSX.Element => (
     <button key={key} type="button" aria-pressed={on} disabled={disabled} title={title} onClick={onClick} className={cn('h-9 px-3.5 rounded-full border text-small font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5', on ? 'bg-primary text-white border-primary' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40', disabled && 'opacity-50 cursor-not-allowed')}>{label}</button>
   );
@@ -777,58 +788,52 @@ function BuyNumbersPanel(): JSX.Element {
     const st = docs[c.code]?.status;
     if (st === 'approved') return <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" /> مستنداتك معتمدة</span>;
     if (st === 'in_review') return <span className="text-[12px] font-semibold text-primary">مستنداتك قيد المراجعة</span>;
-    return <span className="text-[12px] text-amber-700 dark:text-amber-300">يتطلب: {c.docs.map((d) => DOC_LABEL[d]).join('، ')}</span>;
+    return <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد الشراء، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11.5px] px-2 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">يتطلب مستندات</span></Hint>;
   };
 
   return (
     <div className="space-y-5">
       <style>{BUY_CSS}</style>
-      <section className="qn-hero relative overflow-hidden rounded-card text-white p-5 lg:p-6">
-        <div className="relative max-w-2xl">
+      <section className="qn-hero relative overflow-hidden rounded-card text-white p-5 lg:p-6 flex flex-col lg:flex-row lg:items-center gap-5">
+        <div className="flex-1 min-w-0">
           <p className="qn-h font-extrabold leading-snug">رقم لشركتك في عشرات الدول خلال دقائق</p>
           <p className="text-small mt-1.5 qn-soft">اختر الدولة والرقم المناسب، واستقبل المكالمات والرسائل وردّ عليها من Qhub مباشرة.</p>
           <div className="flex flex-wrap gap-2 mt-4">
-            {([[String(withOffers.length), 'دولة متاحة'], [moneyExact(minAll), 'يبدأ الرقم شهريًا'], ['فوري', 'تفعيل في دول كثيرة']] as const).map(([v, t]) => (
+            {([[String(withOffers.length), 'دولة'], [String(instantCount), 'دولة بتفعيل فوري'], [moneyExact(minAll), 'يبدأ الرقم شهريًا']] as const).map(([v, t]) => (
               <span key={t} className="qn-stat rounded-xl px-3.5 py-2"><b className="block text-body font-extrabold tabular-nums">{v}</b><span className="text-[12px] qn-soft">{t}</span></span>
             ))}
           </div>
         </div>
-        <div aria-hidden className="qn-flags hidden md:flex">
-          {BUY_FEATURED.slice(0, 6).map((c) => <Flag key={c} code={c} className="qn-flag" />)}
+        <div className="hidden md:grid grid-cols-4 gap-2.5 flex-shrink-0">
+          {featured.slice(0, 8).map((c) => (
+            <button key={c.code} type="button" onClick={() => pickCountry(c.code)} title={c.nameAr} aria-label={`أرقام ${c.nameAr}`} className="p-1 rounded-lg hover:bg-white/15 transition-colors"><Flag code={c.code} className="qn-flag" /></button>
+          ))}
         </div>
       </section>
 
-      <section aria-label="الدول">
-        <div className="mb-3">
-          <p className="text-body font-bold">اختر الدولة</p>
-          <p className="text-[12.5px] text-muted-light dark:text-muted-dark">الدول الأكثر طلبًا، ويمكنك البحث في كل الدول من الفلتر أدناه.</p>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 qn-cc gap-3">
-          <button type="button" aria-pressed={!country} onClick={() => setCountry('')} className={cn('qn-card text-start rounded-card border p-3.5', !country ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
-            <span className="flex items-center gap-2.5">
-              <span className="h-8 w-10 rounded-md bg-primary/10 text-primary flex items-center justify-center flex-shrink-0"><Globe2 className="h-5 w-5" /></span>
-              <span className="min-w-0"><span className="block font-bold text-body">كل الدول</span><span className="block text-[12px] text-muted-light dark:text-muted-dark">{withOffers.length} دولة</span></span>
-            </span>
-            <span className="block mt-3 text-[12px] text-muted-light dark:text-muted-dark">يبدأ من <b className="text-body">{moneyExact(minAll)}</b> / شهر</span>
+      <section aria-label="الدولة">
+        {step(1, 'اختر الدولة', 'الدول الأكثر طلبًا، أو ابحث في كل الدول.', <div className="w-full sm:w-72"><CountryPicker value={country} onChange={setCountry} allowAll /></div>)}
+        <div className="qn-row flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+          <button type="button" aria-pressed={!country} onClick={() => setCountry('')} className={cn('qn-card relative text-start rounded-card border p-3 w-40 flex-shrink-0', !country ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
+            {!country && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
+            <span className="h-7 w-9 rounded-md bg-primary/10 text-primary flex items-center justify-center"><Globe2 className="h-4 w-4" /></span>
+            <span className="block font-bold text-small mt-2">كل الدول</span>
+            <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(minAll)} / شهر</span>
           </button>
           {featured.map((c) => {
-            const has = c.offers.length > 0;
-            const min = has ? Math.min(...c.offers.map((o) => o.monthlyUsd)) : 0;
+            const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
             const sel = country === c.code;
             return (
-              <button key={c.code} type="button" disabled={!has} aria-pressed={sel} onClick={() => setCountry(sel ? '' : c.code)} className={cn('qn-card text-start rounded-card border p-3.5', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark', !has && 'qn-off')}>
-                <span className="flex items-center gap-2.5">
-                  <Flag code={c.code} className="qn-flag-md" />
-                  <span className="min-w-0"><span className="block font-bold text-body leading-snug">{c.nameAr}</span><bdi dir="ltr" className="block text-[12px] text-muted-light dark:text-muted-dark tabular-nums">{c.dial}</bdi></span>
+              <button key={c.code} type="button" aria-pressed={sel} onClick={() => setCountry(sel ? '' : c.code)} className={cn('qn-card relative text-start rounded-card border p-3 w-40 flex-shrink-0', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
+                {sel && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
+                <Flag code={c.code} className="qn-flag-md" />
+                <span className="block font-bold text-small mt-2 truncate">{c.nameAr}</span>
+                <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(min)} / شهر</span>
+                <span className="block mt-1.5">
+                  {docsOk(c)
+                    ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Zap className="h-3 w-3" />تفعيل فوري</span>
+                    : <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300">يتطلب مستندات</span>}
                 </span>
-                {has ? <span className="block mt-3 text-[12px] text-muted-light dark:text-muted-dark">يبدأ من <b className="text-body">{moneyExact(min)}</b> / شهر</span> : <span className="block mt-3 text-[12px] font-semibold text-muted-light dark:text-muted-dark">قريبًا</span>}
-                {has && (
-                  <span className="flex flex-wrap gap-1 mt-2">
-                    {docsOk(c)
-                      ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Zap className="h-3 w-3" />تفعيل فوري</span>
-                      : <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300">يتطلب مستندات</span>}
-                  </span>
-                )}
               </button>
             );
           })}
@@ -836,15 +841,7 @@ function BuyNumbersPanel(): JSX.Element {
       </section>
 
       <Card className="p-4 lg:p-5 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <CountryPicker value={country} onChange={setCountry} allowAll />
-          <Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} />
-          <Select label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as '' | 'asc' | 'desc')}>
-            <option value="">الدول العربية أولًا</option>
-            <option value="asc">الأقل سعرًا</option>
-            <option value="desc">الأعلى سعرًا</option>
-          </Select>
-        </div>
+        {step(2, 'حدّد المواصفات', 'نوع الرقم والخدمات التي تحتاجها.')}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div role="group" aria-label="نوع الرقم" className="flex flex-wrap items-center gap-1.5">
             <span className="text-small text-muted-light dark:text-muted-dark me-1">النوع</span>
@@ -860,6 +857,14 @@ function BuyNumbersPanel(): JSX.Element {
           </div>
           {chip(instant, <><Zap className="h-3.5 w-3.5" /> تفعيل فوري فقط</>, () => setInstant((v) => !v), 'inst')}
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+          <Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} />
+          <Select label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as '' | 'asc' | 'desc')}>
+            <option value="">الدول العربية أولًا</option>
+            <option value="asc">الأقل سعرًا</option>
+            <option value="desc">الأعلى سعرًا</option>
+          </Select>
+        </div>
         {type && <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-1">{TYPE_HINT[type]}</p>}
         {cur && cur.offers.length > 0 && (
           <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/60 px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-small">
@@ -869,18 +874,19 @@ function BuyNumbersPanel(): JSX.Element {
             <span><span className="text-muted-light dark:text-muted-dark">المستندات:</span> <b>{cur.docs.length ? cur.docs.map((d) => DOC_LABEL[d]).join('، ') : 'لا يحتاج'}</b></span>
           </div>
         )}
-        <div className="flex items-center justify-between gap-3 flex-wrap border-t border-border-light dark:border-border-dark pt-3">
-          <p className="text-small">
-            <b className="tabular-nums">{rows.length}</b> {rows.length > 2 && rows.length < 11 ? 'أرقام متاحة' : 'رقمًا متاحًا'}
-            {dirty && <button type="button" onClick={clear} className="ms-2 text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}
-          </p>
-          <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5">
-            {([['cards', 'كروت', LayoutGrid], ['table', 'جدول', Rows3]] as const).map(([v, t, I]) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('h-8 px-3 rounded-md text-small font-medium inline-flex items-center gap-1.5 transition-colors', view === v ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current')} style={view === v ? { color: '#fff' } : undefined}><I className="h-4 w-4" />{t}</button>
-            ))}
-          </div>
-        </div>
       </Card>
+
+      <section id="buy-step-3" aria-label="الأرقام" className="scroll-mt-24">
+        {step(3, 'اختر الرقم', undefined, (
+          <div className="flex items-center gap-3 flex-wrap">
+            <p className="text-small"><b className="tabular-nums">{rows.length}</b> {rows.length > 2 && rows.length < 11 ? 'أرقام متاحة' : 'رقمًا متاحًا'}{dirty && <button type="button" onClick={clear} className="ms-2 text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}</p>
+            <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5">
+              {([['cards', 'كروت', LayoutGrid], ['table', 'جدول', Rows3]] as const).map(([v, t, I]) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('h-8 px-3 rounded-md text-small font-medium inline-flex items-center gap-1.5 transition-colors', view === v ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current')} style={view === v ? { color: '#fff' } : undefined}><I className="h-4 w-4" />{t}</button>
+              ))}
+            </div>
+          </div>
+        ))}
 
       {cur && cur.offers.length === 0 ? (
         <Card className="py-12 text-center"><p className="text-small text-muted-light dark:text-muted-dark">الأرقام في {cur.nameAr} غير متاحة حاليًا.</p></Card>
@@ -894,19 +900,19 @@ function BuyNumbersPanel(): JSX.Element {
       ) : (
         <>
           {view === 'cards' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {rows.slice(0, limit).map((r) => (
-                <div key={r.e164} className="qn-card rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-4 flex flex-col gap-3">
+                <div key={r.e164} className="qn-card rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-3.5 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 min-w-0"><Flag code={r.country.code} className="qn-flag-sm" /><span className="text-small font-medium truncate">{r.country.nameAr}</span></span>
                     <span className={cn('text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{TYPE_LABEL[r.offer.type]}</span>
                   </div>
                   <p className="qn-num font-extrabold leading-tight"><Ltr>{r.e164}</Ltr></p>
-                  <span className="flex flex-wrap gap-1">
+                  <span className="flex flex-wrap items-center gap-1">
                     {r.offer.caps.map((c) => <span key={c} className="text-[11px] px-1.5 py-0.5 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark whitespace-nowrap">{CAP_LABEL[c]}</span>)}
+                    <span className="ms-auto">{docsCell(r.country)}</span>
                   </span>
-                  {docsCell(r.country)}
-                  <div className="mt-auto flex items-end justify-between gap-3 border-t border-border-light dark:border-border-dark pt-3">
+                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-2.5">
                     <span><b className="qn-price font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
                     <Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button>
                   </div>
@@ -943,6 +949,7 @@ function BuyNumbersPanel(): JSX.Element {
           </div>
         </>
       )}
+      </section>
 
       <BuyConfirmModal
         pick={pick}
