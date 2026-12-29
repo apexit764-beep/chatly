@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff } from 'lucide-react';
 import { Avatar } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
+import { usePermission } from '@/hooks/usePermission';
 import { useInternalCallStore } from '@/store/useInternalCallStore';
 import { cn } from '@/utils/cn';
 
@@ -19,7 +20,8 @@ export function InternalCallWidget(): JSX.Element | null {
     const t = window.setInterval(() => tick((x) => x + 1), 1000);
     return () => window.clearInterval(t);
   }, [call?.phase]);
-  if (!call || !peer) return null;
+  const allowed = usePermission().has('numbers.internal');
+  if (!allowed || !call || !peer) return null;
   const secs = call.startedAt ? Math.floor((Date.now() - call.startedAt) / 1000) : 0;
   const dept = departments.find((d) => peer.departments.includes(d.id))?.name;
   const incoming = call.direction === 'in' && call.phase === 'ringing';

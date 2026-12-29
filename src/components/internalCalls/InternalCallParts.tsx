@@ -4,6 +4,7 @@ import { Avatar, Modal } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useUIStore } from '@/store/useUIStore';
+import { usePermission } from '@/hooks/usePermission';
 import { myAgentId, useInternalCallStore } from '@/store/useInternalCallStore';
 import { formatDate, formatTime } from '@/utils/format';
 import { cn } from '@/utils/cn';
@@ -15,7 +16,8 @@ export function CallColleagueButton({ agent, size = 'sm' }: { agent: Agent; size
   const me = myAgentId();
   const busyLine = useInternalCallStore((s) => !!s.call);
   const showToast = useUIStore((s) => s.showToast);
-  if (agent.isAi || agent.id === me || agent.invitationStatus !== 'active') return null;
+  const allowed = usePermission().has('numbers.internal');
+  if (!allowed || agent.isAi || agent.id === me || agent.invitationStatus !== 'active') return null;
   const offline = agent.status === 'offline';
   const label = offline ? `${agent.name} غير متصل الآن` : busyLine ? 'لديك مكالمة جارية' : `اتصال داخلي مجاني بـ ${agent.name}`;
   return (

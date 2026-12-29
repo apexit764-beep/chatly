@@ -81,7 +81,7 @@ export function IvrSimulator({ menu, compact = false }: { menu: IvrMenu; compact
         end('ترد بصوت القائمة، وتُحسب دقيقة المساعد الصوتي');
         return;
       case 'external':
-        end(`تتحوّل المكالمة إلى ${ltr(t.phone ?? '')} — تُحسب دقائق التحويل كمكالمة صادرة`);
+        end(`تتحوّل المكالمة إلى ${ltr(t.phone ?? '')} — تُحسب دقائق التحويل كمكالمة واردة وصادرة معًا`);
         return;
       default:
         end(`ترن المكالمة عند ${name(t)}`);

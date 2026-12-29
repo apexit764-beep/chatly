@@ -170,6 +170,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'numbers.view', label: 'عرض الأرقام', description: 'الأرقام وحالتها وسجل المكالمات والرسائل والرصيد' },
       { key: 'numbers.manage', label: 'إدارة الأرقام', description: 'شراء وحذف الأرقام، المستندات، الإعدادات، وشحن الرصيد — مالي' },
       { key: 'numbers.use', label: 'الاتصال والإرسال', description: 'إجراء المكالمات وإرسال SMS من أرقام الشركة' },
+      { key: 'numbers.internal', label: 'المكالمات الداخلية', description: 'الاتصال بالزملاء واستقبال مكالماتهم مجانًا داخل Qhub' },
     ],
   },
   {
@@ -223,6 +224,7 @@ export const defaultRoles: Role[] = [
       'tags.view',
       'feedback.view',
       'notifications.view',
+      'numbers.internal',
     ],
   },
   {
@@ -248,6 +250,7 @@ export const defaultRoles: Role[] = [
       'notifications.view',
       'ai.view',
       'ai.questions',
+      'numbers.internal',
     ],
   },
   {
@@ -274,6 +277,7 @@ export const defaultRoles: Role[] = [
       'ai.view',
       'ai.configure',
       'knowledge_base.manage',
+      'numbers.internal',
     ],
   },
 ];

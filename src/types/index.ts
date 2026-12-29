@@ -87,7 +87,8 @@ export type PermissionKey =
   // Qhub Numbers — buy numbers, call and text
   | 'numbers.view'
   | 'numbers.manage'
-  | 'numbers.use';
+  | 'numbers.use'
+  | 'numbers.internal';
 
 export interface Role {
   id: string;

@@ -341,7 +341,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   const missedTotal = numbers.reduce((t, n) => t + missedOf(n.id), 0);
   const needsAction = (n: OwnedNumber): boolean => ['payment_failed', 'pending_docs', 'pending_payment'].includes(n.status) || (isLive(n) && isLowBalance(n));
   const actionCount = numbers.filter(needsAction).length;
-  const balanceHint = (n: OwnedNumber): string | undefined => !isLive(n) ? undefined : n.balance < minMinuteUsd() ? 'نفد رصيدك. اشحن الرقم لاستئناف المكالمات والرسائل.' : isLowBalance(n) ? 'رصيدك على وشك النفاد. اشحن الرقم لتستمر المكالمات والرسائل.' : undefined;
+  const balanceHint = (n: OwnedNumber): string | undefined => !isLive(n) ? undefined : n.balance < minMinuteUsd(n) ? 'نفد رصيدك. اشحن الرقم لاستئناف المكالمات والرسائل.' : isLowBalance(n) ? 'رصيدك على وشك النفاد. اشحن الرقم لتستمر المكالمات والرسائل.' : undefined;
   const statusHint: Partial<Record<OwnedNumber['status'], string>> = {
     payment_failed: 'تعذّر خصم الاشتراك من بطاقتك. سنعيد المحاولة تلقائيًا، أو يمكنك الدفع الآن.',
     pending_payment: 'تم اعتماد المستندات. ادفع الاشتراك الأول لتفعيل الرقم.',
@@ -411,7 +411,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
         <tbody className="divide-y divide-border-light dark:divide-border-dark">
           {list.map((n) => {
             const c = countryOf(n.country);
-            const low = isLive(n) && n.balance < minMinuteUsd();
+            const low = isLive(n) && n.balance < minMinuteUsd(n);
             const lowSoon = isLive(n) && isLowBalance(n);
             return (
               <tr key={n.id} onClick={() => navigate(`/numbers/${n.id}`)} className="cursor-pointer hover:bg-primary/[0.04] transition-colors">
@@ -1298,7 +1298,7 @@ function NumberSettingsForm({ n, onDirty, onReleased }: { n: OwnedNumber; onDirt
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-4">
       <Input label="اسم الرقم" value={label} onChange={(e) => setLabel(e.target.value)} />
-      <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="إذا حددت رقمًا، تُحوَّل كل المكالمات الواردة إليه بدل مسار المكالمة، وتُحسب دقائق التحويل كمكالمة صادرة من رصيد الرقم." />
+      <Input label="تحويل المكالمات إلى رقم آخر (اختياري)" value={forward} dir="ltr" placeholder="+9689xxxxxxx" onChange={(e) => setForward(e.target.value)} tip="إذا حددت رقمًا، تُحوَّل كل المكالمات الواردة إليه بدل مسار المكالمة، وتُحسب دقائق التحويل من رصيد الرقم كمكالمة واردة وصادرة معًا." />
       {voice && <div className="lg:col-span-2"><RecordToggle wide checked={record} onChange={setRecord} /></div>}
       <div className="lg:col-span-2 sticky bottom-3 z-20"><SaveBar dirty={dirty} onSave={save} onReset={reset} /></div>
       <div className="lg:col-span-2 flex items-center justify-between gap-3 flex-wrap">
@@ -1898,7 +1898,7 @@ function AutoTopUpModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; o
     setOn(true);
     setAmount(n.autoRecharge.amountUsd);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chargeNow = on && isLive(n) && n.balance < minMinuteUsd();
+  const chargeNow = on && isLive(n) && n.balance < minMinuteUsd(n);
   const save = (): void => {
     setAuto(n.id, { on, amountUsd: amount });
     if (chargeNow && card) topUp(n.id, amount, `شحن تلقائي — ${cardLabel(card)}`);
@@ -3009,7 +3009,7 @@ export function NumberDetailPage(): JSX.Element {
   const pending = n.status === 'pending_docs' || n.status === 'in_review' || n.status === 'pending_payment';
   const ended = n.status === 'ended';
   const sms = n.caps.includes('sms');
-  const low = n.balance < minMinuteUsd();
+  const low = n.balance < minMinuteUsd(n);
   const lowSoon = isLowBalance(n);
   const numTx = allTx.filter((t) => t.numberId === n.id);
   const charged = numTx.filter((t) => t.kind === 'topup').reduce((a, t) => a + t.usd, 0);
@@ -3617,13 +3617,14 @@ export function SoftphoneDrawer(): JSX.Element {
   const lines = canUse ? callable : [];
   const dest = to ? destOf(to)?.code : undefined;
   const from = lines.find((n) => n.id === numberId) ?? (dest ? lines.find((n) => n.country === dest) : undefined) ?? lines[0];
-  const tabs = lines.length ? SOFT_TABS : SOFT_TABS.filter(([k]) => k === 'team');
-  const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : 'team';
+  const canInternal = usePermission().has('numbers.internal');
+  const tabs = SOFT_TABS.filter(([k]) => (k === 'team' ? canInternal : lines.length > 0));
+  const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0] ?? 'keypad';
   return (
     <Drawer open={open} onClose={close} side="end" title="مركز الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو بزملائك مجانًا.'} width="w-full sm:w-[420px]">
       <div className="space-y-4">
         {tabs.length > 1 && (
-          <div role="tablist" className="grid grid-cols-3 border-b border-border-light dark:border-border-dark -mx-5 px-5">
+          <div role="tablist" className={cn('grid border-b border-border-light dark:border-border-dark -mx-5 px-5', tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
             {tabs.map(([k, l, Icon]) => (
               <button
                 key={k}

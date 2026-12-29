@@ -183,12 +183,14 @@ export const COUNTRIES_ARAB_FIRST: NumberCountry[] = [
  */
 export const DEFAULT_RATE = { callUsd: 0.25, smsUsd: 0.12 };
 /** The cheapest call minute: a balance below it can't cover one minute, so it counts as empty. */
-export const minMinuteUsd = (): number => Math.min(DEFAULT_RATE.callUsd, ...Object.values(DEST_RATES).map((r) => r.callUsd));
+/** One minute at this number's own rate (its country's per-minute price). Below it, the number's calls and messages stop. */
+export const minMinuteUsd = (n?: Pick<OwnedNumber, 'country'>): number =>
+  n ? (DEST_RATES[n.country] ?? DEFAULT_RATE).callUsd : Math.min(DEFAULT_RATE.callUsd, ...Object.values(DEST_RATES).map((r) => r.callUsd));
 /** At or below this a number's balance counts as low: the client is warned while calls still work. */
 export const LOW_BALANCE_USD = 2;
 /** Low but not empty yet, and nothing will top it up on its own. */
-export const isLowBalance = (n: Pick<OwnedNumber, 'balance' | 'autoRecharge'>): boolean =>
-  n.balance >= minMinuteUsd() && n.balance <= LOW_BALANCE_USD && !n.autoRecharge.on;
+export const isLowBalance = (n: Pick<OwnedNumber, 'balance' | 'autoRecharge' | 'country'>): boolean =>
+  n.balance >= minMinuteUsd(n) && n.balance <= LOW_BALANCE_USD && !n.autoRecharge.on;
 /** Per-country overrides of the unified price. */
 export const DEST_RATES: Record<string, { callUsd: number; smsUsd: number }> = {
   US: { callUsd: 0.02, smsUsd: 0.012 },
@@ -663,7 +665,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     const n = get().numbers.find((x) => x.id === numberId);
     if (!n) return;
     const before = n.balance + usd;
-    if (n.balance >= minMinuteUsd()) {
+    if (n.balance >= minMinuteUsd(n)) {
       // Once, on the way down.
       if (isLowBalance(n) && before > LOW_BALANCE_USD) {
         notify('numbers.manage', 'رصيد رقم على وشك النفاد', `تبقّى ${moneyExact(n.balance)} في رصيد ${ltr(n.e164)}. اشحنه لتستمر المكالمات.`, `/numbers/${n.id}?topup=1`);
@@ -675,7 +677,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       notify('numbers.manage', 'شحن تلقائي', `تم شحن ${moneyExact(n.autoRecharge.amountUsd)} في رصيد ${ltr(n.e164)} من بطاقتك.`, `/numbers/${n.id}?tab=tx`);
       return;
     }
-    if (before >= minMinuteUsd()) {
+    if (before >= minMinuteUsd(n)) {
       notify('numbers.manage', 'نفد رصيد رقم', `توقفت مكالمات ${ltr(n.e164)} ورسائله. اشحن الرصيد لاستئنافها.`, `/numbers/${n.id}?topup=1`);
     }
     if (!get().balanceAlert) set({ balanceAlert: { numberId, kind: 'empty' } });
