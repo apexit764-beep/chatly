@@ -82,7 +82,7 @@ export default function NumbersCheckout(): JSX.Element {
           <div className="h-20 w-20 rounded-full bg-success/15 text-success flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="h-10 w-10" />
           </div>
-          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الرسوم الشهرية وتجديد الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
+          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الاشتراك وتجديد الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
           <p className="text-body text-muted-light dark:text-muted-dark mb-5">
             {order.kind === 'topup' ? <>أُضيف {moneyExact(order.usd)} إلى رصيد الرقم <bdi dir="ltr">{order.e164}</bdi>.</> : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
           </p>

@@ -333,13 +333,13 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
   const missedTotal = numbers.reduce((t, n) => t + missedOf(n.id), 0);
   const needsAction = (n: OwnedNumber): boolean => ['payment_failed', 'pending_docs', 'pending_payment'].includes(n.status) || (isLive(n) && isLowBalance(n));
   const actionCount = numbers.filter(needsAction).length;
-  const balanceHint = (n: OwnedNumber): string | undefined => !isLive(n) ? undefined : n.balance < minMinuteUsd() ? 'الرصيد لا يكفي لدقيقة واحدة — المكالمات والرسائل متوقفة حتى تشحن.' : isLowBalance(n) ? 'الرصيد منخفض — اشحنه حتى لا تتوقف المكالمات والرسائل.' : undefined;
+  const balanceHint = (n: OwnedNumber): string | undefined => !isLive(n) ? undefined : n.balance < minMinuteUsd() ? 'نفد رصيدك. اشحن الرقم لاستئناف المكالمات والرسائل.' : isLowBalance(n) ? 'رصيدك على وشك النفاد. اشحن الرقم لتستمر المكالمات والرسائل.' : undefined;
   const statusHint: Partial<Record<OwnedNumber['status'], string>> = {
-    payment_failed: 'لم نستطع خصم الاشتراك الشهري من بطاقتك. نعيد المحاولة تلقائيًا، أو اضغط «ادفع» حتى لا يتوقف الرقم.',
-    pending_payment: 'اعتُمدت المستندات — ادفع الاشتراك الشهري الأول لتفعيل الرقم.',
-    pending_docs: 'ارفع المستندات المطلوبة لهذه الدولة حتى نراجعها.',
-    in_review: 'نراجع المستندات الآن، وسنُعلمك فور اعتمادها.',
-    ended: 'انتهى الإيجار ورجع الرقم للمزوّد. سجل المكالمات والحركات محفوظ.',
+    payment_failed: 'تعذّر خصم الاشتراك من بطاقتك. سنعيد المحاولة تلقائيًا، أو يمكنك الدفع الآن.',
+    pending_payment: 'تم اعتماد المستندات. ادفع الاشتراك الأول لتفعيل الرقم.',
+    pending_docs: 'هذه الدولة تتطلب مستندات. ارفعها لنبدأ المراجعة.',
+    in_review: 'المستندات قيد المراجعة، وسنبلغك عند اعتمادها.',
+    ended: 'انتهى الاشتراك وتم إلغاء الرقم. يبقى سجل المكالمات والحركات متاحًا.',
   };
   if (numbers.length === 0) {
     return (
@@ -415,7 +415,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                         <Link to={`/numbers/${n.id}`} onClick={(e) => e.stopPropagation()} className="text-body font-bold hover:text-primary"><Ltr>{n.e164}</Ltr></Link>
                         <CopyNumber e164={n.e164} className="hidden sm:inline-flex h-7 w-7" />
                         {missedOf(n.id) > 0 && (
-                          <Hint className="inline-flex" text={`${missedOf(n.id)} ${missedOf(n.id) > 2 && missedOf(n.id) < 11 ? 'مكالمات فائتة' : 'مكالمة فائتة'} في آخر 7 أيام — اضغط لعرضها`}><Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link></Hint>
+                          <Hint className="inline-flex" text={`مكالمات فائتة خلال آخر 7 أيام: ${missedOf(n.id)}`}><Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link></Hint>
                         )}
                       </span>
                       <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[14rem]">{n.label}</span>
@@ -452,7 +452,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 <td className="ps-0 pe-2 sm:px-2.5 py-2" onClick={(e) => e.stopPropagation()}>
                   <span className="flex flex-col sm:flex-row items-center justify-end gap-2">
                     {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => openPhone({ numberId: n.id, tab: 'keypad' })}><Phone className="h-4 w-4" /></IconAction>}
-                    {canManage && <IconAction label={low ? 'شحن الرصيد — لا يكفي لدقيقة' : lowSoon ? 'شحن الرصيد — رصيد منخفض' : 'شحن الرصيد'} tone={low ? 'danger' : lowSoon ? 'warning' : undefined} onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
+                    {canManage && <IconAction label={low ? 'شحن الرصيد (نفد الرصيد)' : lowSoon ? 'شحن الرصيد (على وشك النفاد)' : 'شحن الرصيد'} tone={low ? 'danger' : lowSoon ? 'warning' : undefined} onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
                     {canManage && (n.status === 'payment_failed' || n.status === 'pending_payment') && (
                       <button type="button" onClick={() => navigate(`/numbers/${n.id}?pay=1`)} className="h-8 px-3 rounded-full bg-primary text-white text-[12px] font-bold hover:bg-primary/90 whitespace-nowrap">ادفع</button>
                     )}
@@ -759,7 +759,7 @@ function BuyNumbersPanel(): JSX.Element {
   return (
     <div className="space-y-5">
       <Card className="p-4 lg:p-5 space-y-4">
-        <p className="text-small text-muted-light dark:text-muted-dark">اختر الرقم المناسب من الجدول. الرسوم الشهرية تُدفع من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه.</p>
+        <p className="text-small text-muted-light dark:text-muted-dark">اختر الرقم المناسب من الجدول. الاشتراك الشهري من بطاقتك، والمكالمات والرسائل من رصيد الرقم.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <CountryPicker value={country} onChange={setCountry} allowAll />
           <Select label="نوع الرقم" value={type} onChange={(e) => setType(e.target.value as NumberType | '')}>
@@ -799,7 +799,7 @@ function BuyNumbersPanel(): JSX.Element {
               <table className="w-full text-small">
                 <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
                   <tr>
-                    {([['الرقم'], ['الدولة', 1], ['النوع', 1], ['يدعم', 1], ['الرسوم الشهرية', 1], ['المستندات', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
+                    {([['الرقم'], ['الدولة', 1], ['النوع', 1], ['يدعم', 1], ['الاشتراك الشهري', 1], ['المستندات', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -860,7 +860,7 @@ function StartBalancePicker({ e164, value, onChange }: { e164: string; value: nu
   return (
     <div>
       <p className="font-bold">رصيد البداية</p>
-      <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">المكالمات والرسائل تُخصم من رصيد الرقم، لا من الرسوم الشهرية.</p>
+      <p className="text-[12px] text-muted-light dark:text-muted-dark mt-0.5">المكالمات والرسائل تُخصم من رصيد الرقم، لا من الاشتراك الشهري.</p>
       <div role="radiogroup" aria-label="رصيد البداية" className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
         {[0, ...NUMBERS_TOPUP.packs.slice(0, 3)].map((usd) => (
           <button
@@ -876,7 +876,7 @@ function StartBalancePicker({ e164, value, onChange }: { e164: string; value: nu
           </button>
         ))}
       </div>
-      <div className="mt-2">{value === 0 ? <p className="text-[12px] font-medium text-warning">لن يتمكن الرقم من الاتصال أو الإرسال حتى تشحن رصيده.</p> : <MinutesHint e164={e164} />}</div>
+      <div className="mt-2">{value === 0 ? <p className="text-[12px] font-medium text-warning">لن تعمل المكالمات والرسائل قبل شحن الرصيد.</p> : <MinutesHint e164={e164} />}</div>
     </div>
   );
 }
@@ -979,7 +979,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
           <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
             <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><Ltr>{pick.e164}</Ltr></span>} />
             <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
-            <Row k="الرسوم الشهرية" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
+            <Row k="الاشتراك الشهري" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
             <Row k="التجديد" v="شهريًا من بطاقتك" />
           </div>
           {c.docs.length > 0 && (
@@ -998,7 +998,7 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
             <>
               <StartBalancePicker e164={pick.e164} value={start} onChange={setStart} />
               <TotalRow usd={total} />
-              <p className="text-[12px] text-muted-light dark:text-muted-dark">يُدفع الآن من بطاقتك المحفوظة، أو عبر Paymob إن لم توجد بطاقة. رصيد البداية يُدفع مرة واحدة، والرسوم الشهرية فقط هي التي تتجدد.</p>
+              <p className="text-[12px] text-muted-light dark:text-muted-dark">يُدفع الآن من بطاقتك المحفوظة، أو عبر Paymob إن لم توجد بطاقة. رصيد البداية يُدفع مرة واحدة، والاشتراك الشهري وحده يتجدد.</p>
             </>
           )}
         </div>
@@ -2685,7 +2685,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
     reason === 'call_blocked'
       ? 'لا يمكن إتمام العملية: رصيدك لا يكفي.'
       : reason === 'call_cut'
-        ? 'انتهت المكالمة لأن رصيد الرقم نفد.'
+        ? 'انتهت المكالمة لنفاد الرصيد.'
         : 'رصيدك لم يعد يكفي لدقيقة اتصال واحدة.';
   const go = (auto: boolean): void => {
     close(null);
@@ -2719,7 +2719,7 @@ function BalanceAlertModal({ canTopUp, onTopUp }: { canTopUp: boolean; onTopUp: 
         </div>
         <ul className="list-disc ps-5 space-y-1 text-small text-muted-light dark:text-muted-dark">
           <li>لن تتمكن من إجراء مكالمات أو إرسال رسائل من هذا الرقم.</li>
-          <li>المكالمات الواردة على هذا الرقم وردود المساعد الصوتي تتوقف حتى تشحن رصيده.</li>
+          <li>تتوقف المكالمات الواردة وردود المساعد الصوتي إلى أن تشحن الرصيد.</li>
           <li>أرقامك الأخرى لا تتأثر، فلكل رقم رصيده.</li>
           <li>الرقم يبقى مفعّلًا، فرسومه الشهرية تُدفع من بطاقتك.</li>
         </ul>
@@ -2856,7 +2856,7 @@ export function NumberDetailPage(): JSX.Element {
       </dl>
       {(low || lowSoon) && (
         <p className={cn('text-[12px] font-semibold mt-3', low ? 'text-danger' : 'text-warning')}>
-          {low ? 'الرصيد لا يكفي لدقيقة واحدة، والمكالمات متوقفة.' : 'الرصيد منخفض. اشحنه حتى لا تتوقف المكالمات والرسائل.'}
+          {low ? 'نفد رصيدك، وتوقفت المكالمات والرسائل.' : 'رصيدك على وشك النفاد. اشحن الرقم لتستمر المكالمات والرسائل.'}
         </p>
       )}
       <p className="text-[11.5px] mt-3 text-muted-light dark:text-muted-dark">{n.autoRecharge.on ? `الشحن التلقائي مفعّل: ${moneyExact(n.autoRecharge.amountUsd)} عند النفاد` : 'الشحن التلقائي غير مفعّل'}</p>
@@ -2873,7 +2873,7 @@ export function NumberDetailPage(): JSX.Element {
       <p className={cn('text-h2 font-extrabold tabular-nums mt-3', ended && 'text-muted-light dark:text-muted-dark')}>{moneyExact(n.monthlyUsd)}<span className="text-small font-medium text-muted-light dark:text-muted-dark"> / شهر</span></p>
       <p className="text-[11.5px] text-muted-light dark:text-muted-dark mt-1">
         {ended
-          ? `انتهى الإيجار${n.endedAt ? ` في ${formatDate(n.endedAt)}` : ''} لتعذّر الدفع.`
+          ? `انتهى الاشتراك${n.endedAt ? ` في ${formatDate(n.endedAt)}` : ''} لتعذّر الدفع.`
           : failed
             ? `تعذّر الخصم من بطاقتك. المحاولة التالية ${n.retryAt ? `${formatDate(n.retryAt)} ${formatTime(n.retryAt)}` : 'بعد 24 ساعة'}.`
             : n.status === 'pending_payment'
@@ -2990,12 +2990,12 @@ export function NumberDetailPage(): JSX.Element {
               </Notice>
             )}
             {failed && (
-              <Notice tone="danger" text={`تعذّر خصم رسوم التجديد من بطاقتك. نعيد المحاولة${n.retryAt ? ` ${`${formatDate(n.retryAt)} ${formatTime(n.retryAt)}`}` : ' بعد 24 ساعة'}، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`}>
+              <Notice tone="danger" text={`تعذّر خصم الاشتراك من بطاقتك. نعيد المحاولة${n.retryAt ? ` ${`${formatDate(n.retryAt)} ${formatTime(n.retryAt)}`}` : ' بعد 24 ساعة'}، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`}>
                 {canManage && <Button size="sm" className="text-white" onClick={payRenewal}>ادفع الآن</Button>}
               </Notice>
             )}
             {ended && (
-              <Notice tone="danger" text="انتهى إيجار هذا الرقم لتعذّر الدفع، وأُعيد إلى المزوّد. سجل مكالماته وحركات رصيده باقية هنا.">
+              <Notice tone="danger" text="انتهى اشتراك هذا الرقم لتعذّر الدفع. يبقى سجل المكالمات والحركات متاحًا هنا.">
                 {canManage && <Button size="sm" variant="secondary" onClick={() => navigate('/numbers?tab=buy')}>شراء رقم</Button>}
               </Notice>
             )}

@@ -65,7 +65,7 @@ export const STATUS_LABEL: Record<NumberStatus, string> = {
   in_review: 'بانتظار الاعتماد',
   pending_payment: 'معتمد — بانتظار الدفع',
   payment_failed: 'فشل الدفع',
-  ended: 'انتهى الإيجار',
+  ended: 'انتهى الاشتراك',
 };
 
 /** What the admin offers for one number type in one country. */
@@ -666,7 +666,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
     if (n.balance >= minMinuteUsd()) {
       // Once, on the way down.
       if (isLowBalance(n) && before > LOW_BALANCE_USD) {
-        notify('numbers.manage', 'رصيد رقم منخفض', `تبقّى ${moneyExact(n.balance)} في رصيد ${ltr(n.e164)}. اشحنه حتى لا تتوقف مكالماته.`, `/numbers/${n.id}?topup=1`);
+        notify('numbers.manage', 'رصيد رقم على وشك النفاد', `تبقّى ${moneyExact(n.balance)} في رصيد ${ltr(n.e164)}. اشحنه لتستمر المكالمات.`, `/numbers/${n.id}?topup=1`);
       }
       return;
     }
@@ -676,7 +676,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
       return;
     }
     if (before >= minMinuteUsd()) {
-      notify('numbers.manage', 'نفد رصيد رقم', `توقفت مكالمات ${ltr(n.e164)} ورسائله حتى تشحن رصيده.`, `/numbers/${n.id}?topup=1`);
+      notify('numbers.manage', 'نفد رصيد رقم', `توقفت مكالمات ${ltr(n.e164)} ورسائله. اشحن الرصيد لاستئنافها.`, `/numbers/${n.id}?topup=1`);
     }
     if (!get().balanceAlert) set({ balanceAlert: { numberId, kind: 'empty' } });
   };
@@ -848,7 +848,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
         activateCountry(country);
         save();
         get().numbers.filter((n) => n.country === country && n.status === 'pending_payment').forEach((n) => {
-          notify('numbers.manage', 'اعتُمدت المستندات', `ادفع الشهر الأول لتفعيل ${ltr(n.e164)}.`, `/numbers/${n.id}?pay=1`);
+          notify('numbers.manage', 'اعتُمدت المستندات', `ادفع الاشتراك الأول لتفعيل ${ltr(n.e164)}.`, `/numbers/${n.id}?pay=1`);
         });
       }, 6000);
     },
@@ -912,7 +912,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
                 `يتجدد رقم بعد ${d === 5 ? '5' : '3'} أيام`,
                 n.autoRenew
                   ? `يتجدد ${ltr(n.e164)} في ${date}. سنخصم ${fee(n)} من بطاقتك قبل الموعد بيومين، فتأكد أنها صالحة وفيها رصيد كافٍ.`
-                  : `ينتهي إيجار ${ltr(n.e164)} في ${date} والتجديد التلقائي متوقف. جدّده قبل الموعد حتى لا يتوقف الرقم.`,
+                  : `ينتهي اشتراك ${ltr(n.e164)} في ${date}، والتجديد التلقائي متوقف. جدّده قبل الموعد ليبقى الرقم فعّالًا.`,
                 link(n),
               );
               n = { ...n, renewalNotices: [...(n.renewalNotices ?? []), key] };
@@ -925,12 +925,12 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
               notify('numbers.manage', 'تم تجديد رقم', `خصمنا ${fee(n)} من بطاقتك، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
               n = renewed(n);
             } else {
-              notify('numbers.manage', 'تعذّر تجديد رقم', `تعذّر خصم ${fee(n)} من بطاقتك لتجديد ${ltr(n.e164)}. نحاول مرة أخرى بعد 24 ساعة، وإن تعذّر الدفع ينتهي إيجار الرقم ويتوقف.`, link(n));
+              notify('numbers.manage', 'تعذّر تجديد رقم', `تعذّر خصم ${fee(n)} من بطاقتك لتجديد ${ltr(n.e164)}. سنحاول مرة أخرى بعد 24 ساعة، وإن تعذّر الدفع ينتهي الاشتراك ويتوقف الرقم.`, link(n));
               n = { ...n, status: 'payment_failed', retryAt: new Date(now + RENEWAL.retryAfterHours * H).toISOString() };
             }
           } else if (!n.autoRenew && left <= (RENEWAL.chargeHoursBefore - RENEWAL.retryAfterHours) * H) {
             // Manual renewal not paid by the last day: the rent ends before the provider bills the next month.
-            notify('numbers.manage', 'انتهى إيجار رقم', `لم يُجدَّد ${ltr(n.e164)}، فانتهى إيجاره وتوقف الرقم.`, link(n));
+            notify('numbers.manage', 'انتهى اشتراك رقم', `لم يُجدَّد ${ltr(n.e164)}، فانتهى اشتراكه وتوقف الرقم.`, link(n));
             n = { ...n, status: 'ended', endedAt: iso() };
             changed = true;
           }
@@ -940,7 +940,7 @@ export const useNumbersStore = create<NumbersState>((set, get) => {
             notify('numbers.manage', 'تم تجديد رقم', `نجح الخصم في المحاولة الثانية، وتجدد ${ltr(n.e164)} لشهر آخر.`, link(n));
             n = renewed(n);
           } else {
-            notify('numbers.manage', 'انتهى إيجار رقم', `تعذّر الدفع مرة أخرى، فانتهى إيجار ${ltr(n.e164)} وتوقف الرقم.`, link(n));
+            notify('numbers.manage', 'انتهى اشتراك رقم', `تعذّر الدفع مرة أخرى، فانتهى اشتراك ${ltr(n.e164)} وتوقف الرقم.`, link(n));
             n = { ...n, status: 'ended', endedAt: iso(), retryAt: undefined };
           }
         }
