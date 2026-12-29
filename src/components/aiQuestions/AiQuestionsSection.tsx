@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
-import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2, SlidersHorizontal, Check } from 'lucide-react';
+import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2, SlidersHorizontal, Check, ChevronDown, X } from 'lucide-react';
 import { Button, ChannelIcon, Drawer, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useInboxStore } from '@/store/useInboxStore';
@@ -256,9 +256,13 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
 
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
+  // Cards open with the chevron; the one a notification points at opens by itself.
+  const [open, setOpen] = useState(highlighted);
 
   useEffect(() => {
-    if (highlighted) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!highlighted) return;
+    setOpen(true);
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [highlighted]);
 
   const save = (): void => {
@@ -332,6 +336,16 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
           )}>
             {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
           </span>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-label={open ? 'إخفاء' : pending ? 'كتابة الإجابة' : 'عرض الإجابة'}
+            title={open ? 'إخفاء' : pending ? 'كتابة الإجابة' : 'عرض الإجابة'}
+            className="h-6 w-6 rounded-md inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-bg-light dark:hover:bg-bg-dark hover:text-current"
+          >
+            <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
+          </button>
         </div>
       </div>
       {/* Row 2: where and when */}
@@ -346,14 +360,14 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         <span className="whitespace-nowrap">آخر سؤال {timeAgo(q.lastAskedAt)}</span>
       </div>
 
-      {!pending && !editing && q.answer && (
+      {open && !pending && !editing && q.answer && (
         <div className="mt-3 rounded-lg bg-success/5 border border-success/20 p-3">
           <p className="text-small leading-relaxed whitespace-pre-line">{q.answer}</p>
           <div className="mt-2 flex items-center gap-2 flex-wrap">
             <span className="flex-1 text-[11px] text-muted-light dark:text-muted-dark">
               أجاب {q.answeredBy} · {q.answeredAt ? timeAgo(q.answeredAt) : ''}
             </span>
-            <Button size="sm" variant="ghost" onClick={() => { setDraft(q.answer ?? ''); setEditing(true); }}>
+            <Button size="sm" variant="ghost" onClick={() => { setDraft(q.answer ?? ''); setEditing(true); setOpen(true); }}>
               <Pencil className="h-3.5 w-3.5" />
               تعديل
             </Button>
@@ -365,19 +379,40 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         </div>
       )}
 
-      {showEditor && (
-        <div className="mt-3 space-y-2">
+      {open && showEditor && (
+        <div className="mt-3 relative">
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }}
             placeholder="اكتب الإجابة"
             rows={3}
             autoFocus={highlighted || editing}
-            className="w-full p-3 rounded-lg bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark text-small focus:outline-none focus:border-primary resize-y"
+            className="w-full p-3 pe-12 rounded-lg bg-bg-light dark:bg-bg-dark border border-border-light dark:border-border-dark text-small focus:outline-none focus:border-primary resize-none"
           />
-          <div className="flex items-center gap-2 justify-end">
-            {editing && <Button size="sm" variant="secondary" onClick={() => { setEditing(false); setDraft(''); }}>إلغاء</Button>}
-            <Button size="sm" onClick={save} disabled={!draft.trim()}>حفظ الإجابة</Button>
+          {/* Save is an icon inside the box, not a full button */}
+          <div className="absolute end-2 bottom-3 flex items-center gap-1">
+            {editing && (
+              <button
+                type="button"
+                onClick={() => { setEditing(false); setDraft(''); }}
+                title="إلغاء"
+                aria-label="إلغاء"
+                className="h-8 w-8 rounded-full inline-flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-border-light dark:hover:bg-border-dark"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={save}
+              disabled={!draft.trim()}
+              title="حفظ الإجابة (Ctrl + Enter)"
+              aria-label="حفظ الإجابة"
+              className="h-8 w-8 rounded-full inline-flex items-center justify-center bg-primary text-white shadow-sm hover:bg-primary-dark disabled:bg-border-light disabled:text-muted-light dark:disabled:bg-border-dark dark:disabled:text-muted-dark disabled:shadow-none transition-colors"
+            >
+              <Check className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
