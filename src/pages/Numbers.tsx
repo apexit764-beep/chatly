@@ -813,19 +813,20 @@ function BuyNumbersPanel(): JSX.Element {
       </section>
 
       <div ref={topRef} className="scroll-mt-24" />
-      <nav aria-label="خطوات الشراء">
-        <ol className="grid grid-cols-4 gap-2">
+      <nav aria-label="خطوات الشراء" className="rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark px-4 py-3.5 lg:px-6">
+        <ol className="flex items-center">
           {STEPS.map((t, i) => {
             const n = (i + 1) as 1 | 2 | 3 | 4;
             const done = n < stepNo;
             const on = n === stepNo;
             const can = n <= reached && n !== stepNo;
             return (
-              <li key={t}>
-                <button type="button" disabled={!can} aria-current={on ? 'step' : undefined} onClick={() => can && go(n)} className={cn('w-full text-start rounded-xl border px-3 py-2.5 flex items-center gap-2.5 transition-colors', on ? 'border-primary bg-primary/5' : 'border-border-light dark:border-border-dark', can ? 'hover:border-primary/40' : 'cursor-default')}>
-                  <span className={cn('h-7 w-7 rounded-full text-[12px] font-bold inline-flex items-center justify-center flex-shrink-0', done ? 'bg-success text-white' : on ? 'bg-primary text-white' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>{done ? <Check className="h-4 w-4" /> : n}</span>
-                  <span className={cn('text-small font-semibold truncate hidden sm:block', !on && !done && 'text-muted-light dark:text-muted-dark')}>{t}</span>
+              <li key={t} className={cn('flex items-center', i < STEPS.length - 1 && 'flex-1')}>
+                <button type="button" disabled={!can} aria-current={on ? 'step' : undefined} onClick={() => can && go(n)} className={cn('flex items-center gap-2.5 rounded-full pe-1 transition-colors', can ? 'hover:text-primary' : 'cursor-default')}>
+                  <span className={cn('h-8 w-8 rounded-full text-small font-bold inline-flex items-center justify-center flex-shrink-0 transition-colors', done ? 'bg-success text-white' : on ? 'bg-primary text-white ring-4 ring-primary/15' : 'border-2 border-border-light dark:border-border-dark text-muted-light dark:text-muted-dark')}>{done ? <Check className="h-4 w-4" /> : n}</span>
+                  <span className={cn('text-small whitespace-nowrap hidden sm:block', on ? 'font-bold' : done ? 'font-semibold' : 'text-muted-light dark:text-muted-dark')}>{t}</span>
                 </button>
+                {i < STEPS.length - 1 && <span aria-hidden className={cn('flex-1 h-0.5 mx-3 rounded-full', n < stepNo ? 'bg-success' : 'bg-border-light dark:bg-border-dark')} />}
               </li>
             );
           })}
@@ -841,16 +842,17 @@ function BuyNumbersPanel(): JSX.Element {
             </div>
             <div className="w-full sm:w-72"><CountryPicker value={country} onChange={chooseCountry} /></div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-3">
             {featured.map((c) => {
               const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
               const sel = country === c.code;
               return (
                 <button key={c.code} type="button" aria-pressed={sel} onClick={() => chooseCountry(c.code)} className={cn('qn-card relative text-start rounded-card border p-3', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
-                  {sel && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
-                  <span className="flex items-center gap-2 pe-5"><Flag code={c.code} className="qn-flag-sm flex-shrink-0" /><span className="font-bold text-small truncate">{c.nameAr}</span></span>
-                  <span className="block text-[12px] text-muted-light dark:text-muted-dark mt-1.5">من {moneyExact(min)} / شهر</span>
-                  <span className="block mt-1.5">{docsBadge(c)}</span>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="flex items-center gap-2 min-w-0"><Flag code={c.code} className="qn-flag-sm flex-shrink-0" /><span className="font-bold text-small truncate">{c.nameAr}</span></span>
+                    <span className="flex-shrink-0">{docsBadge(c)}</span>
+                  </span>
+                  <span className="block text-[12px] text-muted-light dark:text-muted-dark mt-2">من {moneyExact(min)} / شهر</span>
                 </button>
               );
             })}
