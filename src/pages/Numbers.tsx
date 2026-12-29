@@ -406,7 +406,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
       <table className="w-full text-small">
         <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
           <tr>
-            {([['الرقم'], ['الدولة والنوع', 1], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-2.5 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
+            {([['الرقم'], ['النوع', 1], ['الحالة', 1], ['من يرد', 1], ['رصيد الرقم'], ['التجديد', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-2.5 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-border-light dark:divide-border-dark">
@@ -427,7 +427,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                           <Hint className="inline-flex" text={`مكالمات فائتة خلال آخر 7 أيام: ${missedOf(n.id)}`}><Link to={`/numbers/${n.id}?tab=logs&filter=missed`} onClick={(e) => e.stopPropagation()} className="ms-1 h-5 px-1.5 rounded-full bg-danger/10 text-danger text-[11px] font-bold inline-flex items-center gap-0.5 hover:bg-danger/20"><PhoneMissed className="h-3 w-3" /> {missedOf(n.id)}</Link></Hint>
                         )}
                       </span>
-                      <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[14rem]">{n.label}</span>
+                      <span className="text-[12px] text-muted-light dark:text-muted-dark truncate block max-w-[12rem]" title={n.label}>{n.label}</span>
                       <span className="md:hidden flex items-center gap-2 mt-1">
                         <StatusBadge status={n.status} />
                         {canManage && n.status === 'pending_payment' && (
@@ -437,14 +437,19 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                     </span>
                   </span>
                 </td>
-                <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">{c?.nameAr} · {TYPE_LABEL[n.type]}</td>
+                <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">
+                  <Hint className="inline-flex items-center gap-1.5" text={`${c?.nameAr ?? ''} · ${TYPE_LABEL[n.type]}`}>
+                    {n.type === 'mobile' ? <Smartphone className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : n.type === 'tollfree' ? <Headphones className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : <MapPin className="h-4 w-4 text-muted-light dark:text-muted-dark" />}
+                    {SHORT_TYPE[n.type]}
+                  </Hint>
+                </td>
                 <td className="hidden md:table-cell px-2.5 py-2">
                   <Hint className="inline-flex cursor-help outline-none" text={statusHint[n.status]}><StatusBadge status={n.status} /></Hint>
                 </td>
-                <td className="hidden md:table-cell px-2.5 py-2 max-w-[16rem]">
-                  <span className="inline-flex items-center gap-1.5">
+                <td className="hidden md:table-cell px-2.5 py-2 max-w-[13rem]">
+                  <span className="flex items-center gap-1.5 min-w-0" title={routeLabel(n)}>
                     {n.route.kind === 'ai' ? <Bot className="h-4 w-4 text-violet-600 flex-shrink-0" /> : n.route.kind === 'ivr' ? <ListTree className="h-4 w-4 text-amber-600 flex-shrink-0" /> : <Phone className="h-4 w-4 text-primary flex-shrink-0" />}
-                    <span className="line-clamp-2 max-w-[12rem]">{routeLabel(n)}</span>
+                    <span className="truncate">{routeLabel(n)}</span>
                   </span>
                 </td>
                 <td className={cn('px-2.5 py-2 whitespace-nowrap font-semibold tabular-nums', low ? 'text-danger' : lowSoon && 'text-warning')}>
@@ -459,13 +464,13 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                   {n.status === 'ended' ? <span className="text-muted-light dark:text-muted-dark">انتهى {n.endedAt ? formatDate(n.endedAt) : ''}</span> : n.renewsAt ? <Hint text={n.status === 'payment_failed' ? statusHint.payment_failed : undefined}>{formatDate(n.renewsAt)}</Hint> : '—'}
                 </td>
                 <td className="ps-0 pe-2 sm:px-2.5 py-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="flex flex-col sm:flex-row items-center justify-end gap-2">
-                    {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => openPhone({ numberId: n.id, tab: 'keypad' })}><Phone className="h-4 w-4" /></IconAction>}
-                    {canManage && <IconAction label={low ? 'شحن الرصيد (نفد الرصيد)' : lowSoon ? 'شحن الرصيد (على وشك النفاد)' : 'شحن الرصيد'} tone={low ? 'danger' : lowSoon ? 'warning' : undefined} onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
+                  <span className="flex items-center justify-end gap-1.5">
                     {canManage && (n.status === 'payment_failed' || n.status === 'pending_payment') && (
                       <button type="button" onClick={() => navigate(`/numbers/${n.id}?pay=1`)} className="h-8 px-3 rounded-full bg-primary text-white text-[12px] font-bold hover:bg-primary/90 whitespace-nowrap">ادفع</button>
                     )}
-                    <Link to={`/numbers/${n.id}`} className="hidden md:inline-flex text-small font-semibold text-primary items-center gap-1 whitespace-nowrap ps-1">إدارة <ArrowLeft className="h-3.5 w-3.5" /></Link>
+                    {canUse && <IconAction label={!isLive(n) ? 'الرقم غير مفعّل' : !n.caps.includes('voice') ? 'الرقم لا يدعم المكالمات' : 'اتصال من هذا الرقم'} disabled={!isLive(n) || !n.caps.includes('voice')} onClick={() => openPhone({ numberId: n.id, tab: 'keypad' })}><Phone className="h-4 w-4" /></IconAction>}
+                    {canManage && <IconAction label={low ? 'شحن الرصيد (نفد الرصيد)' : lowSoon ? 'شحن الرصيد (على وشك النفاد)' : 'شحن الرصيد'} tone={low ? 'danger' : lowSoon ? 'warning' : undefined} onClick={() => openTopUp(n.id)}><Wallet className="h-4 w-4" /></IconAction>}
+                    <IconAction label="إدارة الرقم" onClick={() => navigate(`/numbers/${n.id}`)}><Settings2 className="h-4 w-4" /></IconAction>
                   </span>
                 </td>
               </tr>
@@ -733,6 +738,7 @@ function availableRows(country: string, type: NumberType | '', contains: string)
 }
 
 const PAGE = 30;
+const SHORT_TYPE: Record<NumberType, string> = { local: 'أرضي', mobile: 'موبايل', tollfree: 'مجاني 800' };
 /** «+971 50 012 1900»: country code, then the national number in groups of 3–4 for readability. */
 function prettyE164(e164: string, dial?: string): string {
   const cc = dial && e164.startsWith(dial) ? dial : e164.slice(0, 4);
