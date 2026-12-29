@@ -951,9 +951,12 @@ function BuyNumbersPanel(): JSX.Element {
             </div>
             {summary}
           </div>
-          <div className="flex items-end gap-3 flex-wrap">
-            <div className="w-full sm:w-64"><Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} /></div>
-            <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5 ms-auto">
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="relative w-full sm:w-80">
+              <Search className="h-4 w-4 absolute top-1/2 -translate-y-1/2 start-3 text-muted-light pointer-events-none" />
+              <input aria-label="ابحث برقم يحتوي على أرقام معيّنة" inputMode="numeric" value={contains} onChange={(e) => setContains(e.target.value)} placeholder="ابحث بأرقام داخل الرقم، مثل 555" className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small focus:outline-none focus:border-primary" />
+            </div>
+            <div role="group" aria-label="طريقة العرض" className="inline-flex h-10 items-center rounded-lg border border-border-light dark:border-border-dark p-0.5 ms-auto">
               {([['cards', 'كروت', LayoutGrid], ['table', 'جدول', Rows3]] as const).map(([v, t, I]) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('h-8 px-3 rounded-md text-small font-medium inline-flex items-center gap-1.5 transition-colors', view === v ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current')} style={view === v ? { color: '#fff' } : undefined}><I className="h-4 w-4" />{t}</button>
               ))}
@@ -969,16 +972,21 @@ function BuyNumbersPanel(): JSX.Element {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {rows.slice(0, limit).map((r) => (
                 <button key={r.e164} type="button" onClick={() => choosePick(r)} className="qn-card group text-start rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-4 flex flex-col gap-3">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0"><Flag code={r.country.code} className="qn-flag-sm" /><span className="text-[12px] text-muted-light dark:text-muted-dark truncate">{r.country.nameAr} · {TYPE_LABEL[r.offer.type]}</span></span>
-                    <span className="flex items-center gap-1 text-muted-light dark:text-muted-dark" aria-label={r.offer.caps.map((c) => CAP_LABEL[c]).join('، ')}>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Flag code={r.country.code} className="qn-flag-sm flex-shrink-0" />
+                      <span className="min-w-0">
+                        <b className="block text-[15px] font-extrabold leading-tight whitespace-nowrap"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></b>
+                        <span className="block text-[11px] text-muted-light dark:text-muted-dark mt-0.5">{r.country.nameAr}</span>
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1 text-muted-light dark:text-muted-dark pt-1" aria-label={r.offer.caps.map((c) => CAP_LABEL[c]).join('، ')}>
                       {r.offer.caps.includes('voice') && <Hint text="مكالمات"><Phone className="h-3.5 w-3.5" /></Hint>}
                       {r.offer.caps.includes('sms') && <Hint text="SMS"><MessageSquare className="h-3.5 w-3.5" /></Hint>}
                       {r.offer.caps.includes('whatsapp') && <Hint text="واتساب"><Send className="h-3.5 w-3.5" /></Hint>}
                     </span>
                   </span>
-                  <span className="block text-center rounded-lg bg-bg-light dark:bg-bg-dark py-2.5 text-[1.2rem] font-extrabold tracking-wide"><Ltr>{prettyE164(r.e164, r.country.dial)}</Ltr></span>
-                  <span className="flex items-center justify-between gap-3">
+                  <span className="flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-3">
                     <span><b className="text-body font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
                     <span className="h-8 px-3.5 rounded-lg bg-primary text-white text-small font-semibold inline-flex items-center group-hover:bg-primary-dark transition-colors">اختيار</span>
                   </span>
