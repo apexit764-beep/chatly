@@ -68,6 +68,7 @@ export const channels: Channel[] = [
   {
     id: 'ch1',
     type: 'whatsapp',
+    coexistence: { history: true },
     name: 'الرقم الرئيسي',
     identifier: '+968 2400 0000',
     status: 'connected',
@@ -79,6 +80,7 @@ export const channels: Channel[] = [
   {
     id: 'ch2',
     type: 'whatsapp',
+    coexistence: { history: false },
     name: 'المبيعات - عقارات',
     identifier: '+968 9999 1111',
     status: 'connected',

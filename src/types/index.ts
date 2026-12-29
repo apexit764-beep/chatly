@@ -142,6 +142,8 @@ export interface Channel {
   demoMetaPaymentMissing?: boolean;
   /** Stopped by a downgrade to a plan with fewer channels; restored on upgrade. */
   planSuspended?: boolean;
+  /** WhatsApp linked by Coexistence (Business app + API together). `history`: past chats were imported when it was linked. */
+  coexistence?: { history: boolean };
 }
 
 export interface Department {

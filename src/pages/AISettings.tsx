@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AiQuestionsWaitSetting } from '@components/aiQuestions/AiQuestionsSection';
+import { KnowledgeSources } from '@components/ai/KnowledgeSources';
 import { Link, useSearchParams } from 'react-router-dom';
 import AIBalancePanel, { BalancePackPicker } from '@components/ai/AIBalancePanel';
 import ApiUsagePanel from '@components/ai/ApiUsagePanel';
@@ -1331,7 +1332,15 @@ export default function AISettings(): JSX.Element {
       {/* ═══ Tab 3: المعرفة والقيود ═══ */}
       {behaviorTab === 'knowledge' && (
         <div className={cn('space-y-5', mutedIfOff)} aria-disabled={!form.enabled}>
-          {/* Prompt / Knowledge — أهم قسم أولاً */}
+          <SectionCard
+            icon={<Lightbulb className="h-5 w-5" />}
+            title="مصادر المعرفة"
+            description="علّم المساعد عن شركتك من محادثاتك السابقة، أو بالإجابة عن أسئلة قصيرة، أو من روابط موقعك وحساباتك. تراجع كل شيء قبل إضافته."
+          >
+            <KnowledgeSources scope={scopedAccount?.id ?? DEFAULT_SCOPE} account={scopedAccount} />
+          </SectionCard>
+
+          {/* Prompt / Knowledge — الكتابة اليدوية */}
           <SectionCard
             icon={<BookOpen className="h-5 w-5" />}
             title="معرفة الشركة (Prompt)"
@@ -1348,12 +1357,6 @@ export default function AISettings(): JSX.Element {
                 <Sparkles className="h-3 w-3 text-primary flex-shrink-0" />
                 <span>نصيحة: اكتب الأسماء والأسعار بوضوح ليستخدمها المساعد مباشرة.</span>
               </div>
-              <span className={cn(
-                'text-[11px] font-mono tabular-nums whitespace-nowrap flex-shrink-0',
-                form.prompt.length > 4000 ? 'text-danger font-bold' : 'text-muted-light dark:text-muted-dark'
-              )}>
-                {form.prompt.length.toLocaleString('en-US')} / 4,000 حرف
-              </span>
             </div>
           </SectionCard>
 
