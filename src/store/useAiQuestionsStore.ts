@@ -60,7 +60,7 @@ const minutesAgo = (m: number): string => new Date(Date.now() - m * 60_000).toIS
 const newId = (): string => `q_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const SEED: AiQuestion[] = [
-  { id: 'q1', channelId: 'ch1', text: 'هل تقدمون خدمة الصيانة بعد البيع؟', status: 'pending', count: 4, lastAskedAt: minutesAgo(35), conversationId: 'conv9', waits: [] },
+  { id: 'q1', channelId: 'ch1', text: 'هل تقدمون خدمة الصيانة بعد البيع؟', status: 'pending', count: 4, lastAskedAt: minutesAgo(0.5), conversationId: 'conv9', waits: [{ conversationId: 'conv9', deadline: new Date(Date.now() + 4.5 * 60_000).toISOString() }] },
   { id: 'q2', channelId: 'ch2', text: 'هل يمكن دفع الإيجار على أقساط شهرية؟', status: 'pending', count: 1, lastAskedAt: minutesAgo(60 * 3), conversationId: 'conv6', waits: [] },
   { id: 'q3', channelId: 'ch6', text: 'هل لديكم فرع في صلالة؟', status: 'pending', count: 1, lastAskedAt: minutesAgo(60 * 20), conversationId: 'conv15', waits: [] },
   {

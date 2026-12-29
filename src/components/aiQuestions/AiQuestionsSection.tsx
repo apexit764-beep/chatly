@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAiQuestionsAccess } from '@/hooks/useAiQuestionsAccess';
-import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2, SlidersHorizontal, Check, ChevronDown, X } from 'lucide-react';
+import { MessageCircleQuestion, Search, Repeat, ExternalLink, Pencil, Trash2, SlidersHorizontal, Check, ChevronDown, X, Hourglass, CheckCircle2 } from 'lucide-react';
 import { Button, ChannelIcon, Drawer, useConfirm } from '@components/ui';
 import { useDataStore } from '@/store/useDataStore';
 import { useInboxStore } from '@/store/useInboxStore';
@@ -299,6 +299,7 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
 
   const pending = q.status === 'pending';
   const showEditor = pending || editing;
+  const left = useWaitCountdown(pending ? q.waits : []);
 
   return (
     <div
@@ -325,17 +326,48 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
         </div>
         <div className="flex-shrink-0 flex items-center gap-1.5">
           {q.count > 1 && (
-            <span className="inline-flex items-center gap-0.5 h-6 px-2 rounded-full bg-primary/10 text-primary text-[11px] font-semibold whitespace-nowrap">
-              <Repeat className="h-3 w-3" />
-              {times(q.count)}
-            </span>
+            <HoverTip tip={times(q.count)}>
+              <span aria-label={times(q.count)} className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-primary/10 text-primary text-[11px] font-bold tabular-nums whitespace-nowrap">
+                <Repeat className="h-3 w-3" />
+                {q.count}
+              </span>
+            </HoverTip>
           )}
-          <span className={cn(
-            'h-6 inline-flex items-center text-[11px] font-bold px-2 rounded-full whitespace-nowrap',
-            pending ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-success/15 text-success',
-          )}>
-            {pending ? 'بانتظار الإجابة' : 'تمت الإجابة'}
-          </span>
+          {pending ? (
+            <HoverTip
+              tip={
+                left !== null ? (
+                  <>
+                    <b className="block">بانتظار الإجابة</b>
+                    {q.waits.length > 1 ? `${q.waits.length} عملاء ينتظرون الإجابة الآن.` : 'عميل ينتظر الإجابة الآن.'} إن لم يُجب أحد خلال {mmss(left)} تُحوَّل المحادثة لموظف.
+                  </>
+                ) : (
+                  <>
+                    <b className="block">بانتظار الإجابة</b>
+                    لا ينتظر أي عميل الآن. إجابتك يستخدمها المساعد في المرات القادمة.
+                  </>
+                )
+              }
+            >
+              <span
+                aria-label={left !== null ? `بانتظار الإجابة، يُحوَّل لموظف خلال ${mmss(left)}` : 'بانتظار الإجابة'}
+                className={cn(
+                  'h-6 inline-flex items-center gap-1 px-2 rounded-full text-[11px] font-bold tabular-nums whitespace-nowrap',
+                  left !== null ? 'bg-danger/10 text-danger' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+                )}
+              >
+                <Hourglass className={cn('h-3 w-3', left !== null && 'animate-pulse')} />
+                {left !== null ? mmss(left) : 'بانتظار'}
+              </span>
+            </HoverTip>
+          ) : (
+            <HoverTip tip={<><b className="block">تمت الإجابة</b>أجاب {q.answeredBy}{q.answeredAt ? ` · ${timeAgo(q.answeredAt)}` : ''}، ويستخدم المساعد هذه الإجابة.</>}>
+              <span aria-label="تمت الإجابة" className="h-6 inline-flex items-center gap-1 px-2 rounded-full bg-success/15 text-success text-[11px] font-bold whitespace-nowrap">
+                <CheckCircle2 className="h-3 w-3" />
+                تمت
+              </span>
+            </HoverTip>
+          )}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -429,6 +461,38 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
     </div>
   );
 }
+
+/** A short badge whose full meaning shows on hover or keyboard focus. */
+function HoverTip({ tip, children, className }: { tip: React.ReactNode; children: React.ReactNode; className?: string }): JSX.Element {
+  return (
+    <span tabIndex={0} className={cn('relative group/tip inline-flex outline-none', className)}>
+      {children}
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute top-full end-0 mt-1.5 z-30 w-max max-w-[16rem] rounded-lg bg-[#111827] text-white text-[11.5px] leading-5 font-medium px-2.5 py-1.5 shadow-lg opacity-0 translate-y-0.5 transition-all group-hover/tip:opacity-100 group-hover/tip:translate-y-0 group-focus/tip:opacity-100 group-focus/tip:translate-y-0"
+      >
+        {tip}
+      </span>
+    </span>
+  );
+}
+
+/** «3:42» left until the earliest waiting customer is handed to a person; null when nobody waits. */
+function useWaitCountdown(waits: { deadline: string }[]): number | null {
+  const next = waits.reduce<number | null>((m, w) => {
+    const t = +new Date(w.deadline);
+    return t > Date.now() && (m === null || t < m) ? t : m;
+  }, null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (next === null) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [next]);
+  return next === null ? null : Math.max(0, Math.ceil((next - Date.now()) / 1000));
+}
+
+const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 /**
  * «مدة الانتظار قبل التحويل» for one account: how long the assistant waits for a
