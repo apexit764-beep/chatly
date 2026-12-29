@@ -48,7 +48,6 @@ import {
   Zap,
   LayoutGrid,
   Rows3,
-  MapPin,
   Smartphone,
   Headphones,
   UserRound,
@@ -439,7 +438,7 @@ function MyNumbers({ canManage, onBuy }: { canManage: boolean; onBuy: () => void
                 </td>
                 <td className="hidden md:table-cell px-2.5 py-2 whitespace-nowrap">
                   <Hint className="inline-flex items-center gap-1.5" text={`${c?.nameAr ?? ''} · ${TYPE_LABEL[n.type]}`}>
-                    {n.type === 'mobile' ? <Smartphone className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : n.type === 'tollfree' ? <Headphones className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : <MapPin className="h-4 w-4 text-muted-light dark:text-muted-dark" />}
+                    {n.type === 'mobile' ? <Smartphone className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : n.type === 'tollfree' ? <Headphones className="h-4 w-4 text-muted-light dark:text-muted-dark" /> : <Phone className="h-4 w-4 text-muted-light dark:text-muted-dark" />}
                     {SHORT_TYPE[n.type]}
                   </Hint>
                 </td>
@@ -819,7 +818,7 @@ function BuyNumbersPanel(): JSX.Element {
   const docsBadge = (c: NumberCountry, short = false): JSX.Element => docsOk(c)
     ? <Hint text={c.docs.length ? `مستنداتك لـ${c.nameAr} معتمدة، فيُفعَّل الرقم فور الدفع.` : 'لا تتطلب مستندات، ويُفعَّل الرقم فور الدفع.'}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap cursor-help"><Zap className="h-3 w-3" />{short ? 'فوري' : 'تفعيل فوري'}</span></Hint>
     : <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد اختيار الرقم، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">{docs[c.code]?.status === 'in_review' ? (short ? 'قيد المراجعة' : 'مستنداتك قيد المراجعة') : short ? 'مستندات' : 'يتطلب مستندات'}</span></Hint>;
-  const TYPE_ICON: Record<NumberType, typeof MapPin> = { local: MapPin, mobile: Smartphone, tollfree: Headphones };
+  const TYPE_ICON: Record<NumberType, typeof Phone> = { local: Phone, mobile: Smartphone, tollfree: Headphones };
   const summary = (
     <div className="flex flex-wrap items-center gap-2 text-small">
       {cur && <button type="button" onClick={() => go(1)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-border-light dark:border-border-dark hover:border-primary/40"><Flag code={cur.code} className="qn-flag-sm" />{cur.nameAr}<Pencil className="h-3 w-3 text-muted-light dark:text-muted-dark" /></button>}
