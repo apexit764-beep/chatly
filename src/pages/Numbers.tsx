@@ -841,16 +841,15 @@ function BuyNumbersPanel(): JSX.Element {
             </div>
             <div className="w-full sm:w-72"><CountryPicker value={country} onChange={chooseCountry} /></div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7 gap-3">
             {featured.map((c) => {
               const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
               const sel = country === c.code;
               return (
                 <button key={c.code} type="button" aria-pressed={sel} onClick={() => chooseCountry(c.code)} className={cn('qn-card relative text-start rounded-card border p-3', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
                   {sel && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
-                  <Flag code={c.code} className="qn-flag-md" />
-                  <span className="block font-bold text-small mt-2 truncate">{c.nameAr}</span>
-                  <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(min)} / شهر</span>
+                  <span className="flex items-center gap-2 pe-5"><Flag code={c.code} className="qn-flag-sm flex-shrink-0" /><span className="font-bold text-small truncate">{c.nameAr}</span></span>
+                  <span className="block text-[12px] text-muted-light dark:text-muted-dark mt-1.5">من {moneyExact(min)} / شهر</span>
                   <span className="block mt-1.5">{docsBadge(c)}</span>
                 </button>
               );
