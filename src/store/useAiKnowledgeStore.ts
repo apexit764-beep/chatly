@@ -43,15 +43,12 @@ interface State {
   markAnalyzed: (scope: string) => void;
 }
 
-const KEY = 'qhub_ai_knowledge_v1';
+const KEY = 'qhub_ai_knowledge_v2';
 const uid = (p: string): string => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const now = (): string => new Date().toISOString();
 
 const SEED: Pick<State, 'items' | 'links' | 'interview' | 'analyzedAt'> = {
-  items: [
-    { id: 'k1', scope: 'ch1', source: 'history', q: 'كم مدة التوصيل داخل مسقط؟', a: 'من يوم إلى يومين عمل، والتوصيل مجاني للطلبات فوق 20 ر.ع.', on: true, count: 23, at: '2026-12-20T09:00:00Z' },
-    { id: 'k2', scope: 'ch1', source: 'link', q: 'ما الباقات المتاحة؟', a: 'البداية 7 ر.ع، الاحترافية 19 ر.ع، الأعمال 38 ر.ع شهريًا.', on: true, url: 'https://qhub.chat/pricing', at: '2026-12-21T09:00:00Z' },
-  ],
+  items: [],
   links: [{ id: 'l1', scope: 'ch1', url: 'https://qhub.chat/pricing', status: 'done', readAt: '2026-12-21T09:00:00Z' }],
   interview: {},
   analyzedAt: {},

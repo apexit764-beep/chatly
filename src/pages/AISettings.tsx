@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AiQuestionsWaitSetting } from '@components/aiQuestions/AiQuestionsSection';
-import { KnowledgeSources } from '@components/ai/KnowledgeSources';
+import { KnowledgeSourcesDrawer } from '@components/ai/KnowledgeSources';
 import { Link, useSearchParams } from 'react-router-dom';
 import AIBalancePanel, { BalancePackPicker } from '@components/ai/AIBalancePanel';
 import ApiUsagePanel from '@components/ai/ApiUsagePanel';
@@ -283,6 +283,7 @@ export default function AISettings(): JSX.Element {
   const [dirty, setDirty] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
   const [docsDrawerOpen, setDocsDrawerOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [knowledgeDocs, setKnowledgeDocs] = useState<{ id: string; name: string; size: string; date: string }[]>([
     { id: '1', name: 'دليل المنتجات والأسعار.pdf', size: '2.4 MB', date: '2025-06-20' },
     { id: '2', name: 'سياسة الاسترجاع والاستبدال.pdf', size: '540 KB', date: '2025-06-18' },
@@ -1332,21 +1333,24 @@ export default function AISettings(): JSX.Element {
       {/* ═══ Tab 3: المعرفة والقيود ═══ */}
       {behaviorTab === 'knowledge' && (
         <div className={cn('space-y-5', mutedIfOff)} aria-disabled={!form.enabled}>
-          <SectionCard
-            icon={<Lightbulb className="h-5 w-5" />}
-            title="مصادر المعرفة"
-            description="علّم المساعد عن شركتك من محادثاتك السابقة، أو بالإجابة عن أسئلة قصيرة، أو من روابط موقعك وحساباتك. تراجع كل شيء قبل إضافته."
-          >
-            <KnowledgeSources scope={scopedAccount?.id ?? DEFAULT_SCOPE} account={scopedAccount} />
-          </SectionCard>
 
           {/* Prompt / Knowledge — الكتابة اليدوية */}
           <SectionCard
             icon={<BookOpen className="h-5 w-5" />}
             title="معرفة الشركة (Prompt)"
             description="اكتب كل ما يعتمد عليه المساعد للرد: وصف الشركة، الخدمات، الأسعار، المدد، طرق الدفع، قواعد التحويل، أي تفاصيل يحتاجها."
+            headerExtra={
+              <button
+                type="button"
+                onClick={() => setSourcesOpen(true)}
+                className="h-8 px-3 rounded-lg bg-primary/10 text-primary text-[12px] font-semibold hover:bg-primary/20 transition-colors flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> توليد بالذكاء الاصطناعي
+              </button>
+            }
           >
             <textarea
+              id="ai-company-knowledge"
               value={form.prompt}
               onChange={(e) => update('prompt', e.target.value)}
               placeholder="مثال: شركة Qhub منصة محادثات متعددة القنوات للشركات. خدماتنا تشمل: ربط واتساب وإنستغرام وفيسبوك ميسنجر، إدارة فرق الدعم، الردود التلقائية بالذكاء الاصطناعي، الحملات التسويقية والقوالب الجاهزة. الأسعار تبدأ من 7 ر.ع/شهر..."
@@ -1355,9 +1359,26 @@ export default function AISettings(): JSX.Element {
             <div className="flex items-center justify-between gap-2 mt-2 text-[11px]">
               <div className="flex items-center gap-1.5 text-muted-light dark:text-muted-dark">
                 <Sparkles className="h-3 w-3 text-primary flex-shrink-0" />
-                <span>نصيحة: اكتب الأسماء والأسعار بوضوح ليستخدمها المساعد مباشرة.</span>
+                <span>نصيحة: اكتب الأسماء والأسعار بوضوح، أو ولّدها من محادثاتك السابقة وروابطك عبر «توليد بالذكاء الاصطناعي».</span>
               </div>
             </div>
+            <KnowledgeSourcesDrawer
+              open={sourcesOpen}
+              onClose={() => setSourcesOpen(false)}
+              scope={scopedAccount?.id ?? DEFAULT_SCOPE}
+              account={scopedAccount}
+              current={form.prompt}
+              onAppend={(text) => {
+                update('prompt', form.prompt.trim() ? `${form.prompt.trimEnd()}\n\n${text}` : text);
+                // Show what was just added: the end of the field.
+                window.setTimeout(() => {
+                  const el = document.getElementById('ai-company-knowledge') as HTMLTextAreaElement | null;
+                  if (!el) return;
+                  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                  el.scrollTop = el.scrollHeight;
+                }, 350);
+              }}
+            />
           </SectionCard>
 
           {/* Learning Sources — تعزيز */}
