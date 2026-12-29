@@ -18,6 +18,7 @@ import {
   MessageSquare,
   Megaphone,
   UserPlus,
+  Phone,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useDataStore } from '@/store/useDataStore';
@@ -28,7 +29,9 @@ import { useLanguageStore } from '@/store/useLanguageStore';
 import { Avatar, useConfirm } from '@components/ui';
 import { HeaderSearch } from '@components/ui/HeaderSearch';
 import { AiQuestionsHeaderButton } from '@components/aiQuestions/AiQuestionsSection';
-import { SoftphoneButton } from '@components/numbers/SoftphoneButton';
+import { SoftphoneHost } from '@components/numbers/SoftphoneButton';
+import { useSoftphoneStore } from '@/store/useSoftphoneStore';
+import { newMissed, useInternalCallStore } from '@/store/useInternalCallStore';
 import { getAppMode } from '@/utils/mode';
 import { timeAgo } from '@/utils/format';
 import { cn } from '@/utils/cn';
@@ -167,7 +170,7 @@ export function TopHeader(): JSX.Element {
         >
           <BookOpen className="h-[18px] w-[18px]" />
         </NavLink>
-        {getAppMode() === 'client' && <SoftphoneButton />}
+        {getAppMode() === 'client' && <SoftphoneHost />}
         {getAppMode() === 'client' && <AiQuestionsHeaderButton />}
         <div className="relative">
           <button
@@ -242,6 +245,9 @@ function ProfileChip({
   const toggleTheme = useThemeStore((s) => s.toggle);
   const language = useLanguageStore((s) => s.language);
   const setLanguage = useLanguageStore((s) => s.setLanguage);
+  const openPhone = useSoftphoneStore((s) => s.openPhone);
+  const missedCalls = useInternalCallStore((s) => newMissed(s.log, s.seenAt));
+  const client = getAppMode() === 'client';
   const roleLabel = user.role === 'admin' ? t('مدير الحساب') : t('موظف');
   const dotColor = available === false ? 'bg-warning' : 'bg-success';
   return (
@@ -254,6 +260,9 @@ function ProfileChip({
         <div className="relative">
           <Avatar name={user.name} size="sm" />
           <span className={cn('absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-surface-dark', dotColor)} />
+          {client && missedCalls > 0 && (
+            <span className="absolute -top-1 -start-1 min-w-[16px] h-4 px-1 rounded-full bg-danger text-white text-[10px] font-bold leading-4 text-center ring-2 ring-white dark:ring-surface-dark" title={`${missedCalls} مكالمة داخلية لم تُرد`}>{missedCalls}</span>
+          )}
         </div>
         <div className="hidden sm:block text-right leading-tight">
           <p className="text-small font-semibold">{user.name}</p>
@@ -295,6 +304,13 @@ function ProfileChip({
                   <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all', available ? 'end-0.5' : 'start-0.5')} />
                 </button>
               </div>
+            )}
+            {client && (
+              <button type="button" onClick={() => { openPhone({ tab: 'team' }); onClose(); }} className="w-full flex items-center gap-2.5 px-3 py-2 text-body hover:bg-bg-light dark:hover:bg-bg-dark">
+                <Phone className="h-4 w-4 text-success" />
+                <span className="flex-1 text-start">{t('اتصل بزميل')}</span>
+                {missedCalls > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold leading-[18px] text-center">{missedCalls}</span>}
+              </button>
             )}
             <NavLink to="/settings?tab=profile" onClick={onClose} className="flex items-center gap-2.5 px-3 py-2 text-body hover:bg-bg-light dark:hover:bg-bg-dark">
               <UserIcon className="h-4 w-4 text-muted-light dark:text-muted-dark" />

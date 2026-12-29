@@ -184,6 +184,7 @@ export default function Numbers(): JSX.Element {
   const canUse = has('numbers.use');
   const tab: NumbersTab = asked === 'log' || asked === 'reports' ? asked : canManage && asked === 'buy' ? 'buy' : 'mine';
   const [howOpen, setHowOpen] = useState(false);
+  const openPhone = useSoftphoneStore((s) => s.openPhone);
   const setTab = (t: NumbersTab): void => {
     const next = new URLSearchParams(params);
     next.set('tab', t);
@@ -192,12 +193,17 @@ export default function Numbers(): JSX.Element {
 
   return (
     <div className="p-4 lg:p-6 page-fade space-y-5">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
       <div>
         <h1 className="text-h1 font-bold">الأرقام والاتصالات</h1>
         <p className="text-body text-muted-light dark:text-muted-dark mt-1">
           أرقام هاتف لشركتك في أي دولة، تتصل وترسل منها وترد على عملائك من Qhub.
           {numbers.length > 0 && <button type="button" onClick={() => setHowOpen((v) => !v)} className="ms-2 text-small font-semibold text-primary hover:underline">{howOpen ? 'إخفاء الشرح' : 'كيف تعمل؟'}</button>}
         </p>
+      </div>
+        {canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) && (
+          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> الهاتف</Button>
+        )}
       </div>
       {howOpen && numbers.length > 0 && <NumbersBrief />}
 
@@ -3260,7 +3266,7 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
   const steps = [
     ['اشترِ رقمًا', 'اختر الدولة ونوع الرقم (محلي أو موبايل أو 800). بعض الدول تطلب مستندات قبل التفعيل.', ShoppingCart],
     ['حدّد مسار المكالمة', 'من يرد أولًا: فريقك مباشرة، أو قائمة صوتية، أو المساعد الصوتي — ومن يستلم بعدها.', Workflow],
-    ['اتصل واستقبل', 'من «الهاتف» في الشريط العلوي، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
+    ['اتصل واستقبل', 'من زر «الهاتف» في هذه الصفحة، والمكالمات والرسائل تُسجَّل مع محادثاتك.', PhoneCall],
   ] as const;
   return (
     <div className="space-y-5">
