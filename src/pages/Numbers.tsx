@@ -48,6 +48,9 @@ import {
   Zap,
   LayoutGrid,
   Rows3,
+  MapPin,
+  Smartphone,
+  Headphones,
 } from 'lucide-react';
 import { Button, Card, DateRangePicker, Drawer, Hint, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -744,218 +747,237 @@ function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
   const docs = useNumbersStore((s) => s.docs);
   const owned = useNumbersStore((s) => s.numbers);
+  const [stepNo, setStepNo] = useState<1 | 2 | 3 | 4>(1);
   const [country, setCountry] = useState('');
   const [type, setType] = useState<NumberType | ''>('');
   const [caps, setCaps] = useState<Capability[]>([]);
-  const [instant, setInstant] = useState(false);
   const [contains, setContains] = useState('');
-  const [sort, setSort] = useState<'' | 'asc' | 'desc'>('');
   const [view, setView] = useState<'cards' | 'table'>('cards');
   const [limit, setLimit] = useState(PAGE);
   const [pick, setPick] = useState<Avail | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   const digits = contains.replace(/\D/g, '');
   const docsOk = (c: NumberCountry): boolean => c.docs.length === 0 || docs[c.code]?.status === 'approved';
+  const cur = country ? countryOf(country) : undefined;
   const rows = useMemo(() => {
+    if (!country || !type) return [];
     let list = availableRows(country, type, digits).filter((r) => !owned.some((n) => n.e164 === r.e164));
     if (caps.length) list = list.filter((r) => caps.every((c) => r.offer.caps.includes(c)));
-    if (instant) list = list.filter((r) => docsOk(r.country));
-    return sort ? list.sort((a, b) => (a.offer.monthlyUsd - b.offer.monthlyUsd) * (sort === 'asc' ? 1 : -1)) : list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [country, type, digits, owned, caps, instant, sort, docs]);
-  useEffect(() => setLimit(PAGE), [country, type, digits, caps, instant, sort]);
-  const cur = country ? countryOf(country) : undefined;
-  const dirty = !!(country || type || caps.length || instant || contains || sort);
-  const clear = (): void => { setCountry(''); setType(''); setCaps([]); setInstant(false); setContains(''); setSort(''); };
+    return list;
+  }, [country, type, digits, owned, caps]);
+  useEffect(() => setLimit(PAGE), [country, type, digits, caps]);
   const withOffers = NUMBER_COUNTRIES.filter((c) => c.offers.length > 0);
   const featured = BUY_FEATURED.map(countryOf).filter((c): c is NumberCountry => !!c && c.offers.length > 0);
-  const minAll = Math.min(...featured.flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
+  const minAll = Math.min(...withOffers.flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
   const instantCount = withOffers.filter((c) => c.docs.length === 0).length;
-  const pickCountry = (code: string): void => { setCountry(code); document.getElementById('buy-step-3')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const step = (n: number, title: string, sub?: string, extra?: ReactNode): JSX.Element => (
-    <div className="flex items-end justify-between gap-3 flex-wrap mb-3">
-      <div className="flex items-start gap-2.5">
-        <span className="h-6 w-6 rounded-full bg-primary text-white text-[12px] font-bold inline-flex items-center justify-center flex-shrink-0 mt-0.5">{n}</span>
-        <div><p className="text-body font-bold">{title}</p>{sub && <p className="text-[12.5px] text-muted-light dark:text-muted-dark">{sub}</p>}</div>
-      </div>
-      {extra}
+  const go = (n: 1 | 2 | 3 | 4): void => { setStepNo(n); requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
+  const chooseCountry = (code: string): void => {
+    if (!code) return;
+    const c = countryOf(code);
+    setCountry(code); setPick(null); setContains(''); setCaps([]);
+    // Keep the type when the new country offers it; otherwise pick it again.
+    if (!c?.offers.some((o) => o.type === type)) setType('');
+    go(2);
+  };
+  const chooseType = (tp: NumberType): void => { setType(tp); setPick(null); };
+  const choosePick = (r: Avail): void => { setPick(r); go(4); };
+  const reached = pick ? 4 : type ? 3 : country ? 2 : 1;
+  const STEPS = ['الدولة', 'نوع الرقم', 'اختيار الرقم', 'المراجعة والدفع'] as const;
+  const chip = (on: boolean, label: ReactNode, onClick: () => void, key: string): JSX.Element => (
+    <button key={key} type="button" aria-pressed={on} onClick={onClick} className={cn('h-9 px-3.5 rounded-full border text-small font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5', on ? 'bg-primary text-white border-primary' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40')}>{on && <Check className="h-3.5 w-3.5" />}{label}</button>
+  );
+  const docsBadge = (c: NumberCountry): JSX.Element => docsOk(c)
+    ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 whitespace-nowrap"><Zap className="h-3 w-3" />{c.docs.length ? 'مستنداتك معتمدة' : 'تفعيل فوري'}</span>
+    : <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد اختيار الرقم، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">{docs[c.code]?.status === 'in_review' ? 'مستنداتك قيد المراجعة' : 'يتطلب مستندات'}</span></Hint>;
+  const TYPE_ICON: Record<NumberType, typeof MapPin> = { local: MapPin, mobile: Smartphone, tollfree: Headphones };
+  const summary = (
+    <div className="flex flex-wrap items-center gap-2 text-small">
+      {cur && <button type="button" onClick={() => go(1)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-border-light dark:border-border-dark hover:border-primary/40"><Flag code={cur.code} className="qn-flag-sm" />{cur.nameAr}<Pencil className="h-3 w-3 text-muted-light dark:text-muted-dark" /></button>}
+      {type && <button type="button" onClick={() => go(2)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-border-light dark:border-border-dark hover:border-primary/40">{TYPE_LABEL[type]}{caps.length > 0 && <span className="text-muted-light dark:text-muted-dark">· {caps.map((c) => CAP_LABEL[c]).join('، ')}</span>}<Pencil className="h-3 w-3 text-muted-light dark:text-muted-dark" /></button>}
     </div>
   );
-  const chip = (on: boolean, label: ReactNode, onClick: () => void, key: string, disabled?: boolean, title?: string): JSX.Element => (
-    <button key={key} type="button" aria-pressed={on} disabled={disabled} title={title} onClick={onClick} className={cn('h-9 px-3.5 rounded-full border text-small font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5', on ? 'bg-primary text-white border-primary' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40', disabled && 'opacity-50 cursor-not-allowed')}>{label}</button>
-  );
-  const docsCell = (c: NumberCountry): JSX.Element => {
-    if (c.docs.length === 0) return <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3.5 w-3.5" /> تفعيل فوري</span>;
-    const st = docs[c.code]?.status;
-    if (st === 'approved') return <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" /> مستنداتك معتمدة</span>;
-    if (st === 'in_review') return <span className="text-[12px] font-semibold text-primary">مستنداتك قيد المراجعة</span>;
-    return <Hint text={`يتطلب: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. تُرفع بعد الشراء، ويُدفع الاشتراك بعد اعتمادها.`}><span className="text-[11.5px] px-2 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300 whitespace-nowrap cursor-help">يتطلب مستندات</span></Hint>;
-  };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <style>{BUY_CSS}</style>
-      <section className="qn-hero relative overflow-hidden rounded-card text-white p-5 lg:p-6 flex flex-col lg:flex-row lg:items-center gap-5">
+      <section className="qn-hero relative overflow-hidden rounded-card text-white px-5 py-4 lg:px-6 flex flex-col md:flex-row md:items-center gap-4">
         <div className="flex-1 min-w-0">
           <p className="qn-h font-extrabold leading-snug">رقم لشركتك في عشرات الدول خلال دقائق</p>
-          <p className="text-small mt-1.5 qn-soft">اختر الدولة والرقم المناسب، واستقبل المكالمات والرسائل وردّ عليها من Qhub مباشرة.</p>
-          <div className="flex flex-wrap gap-2 mt-4">
-            {([[String(withOffers.length), 'دولة'], [String(instantCount), 'دولة بتفعيل فوري'], [moneyExact(minAll), 'يبدأ الرقم شهريًا']] as const).map(([v, t]) => (
-              <span key={t} className="qn-stat rounded-xl px-3.5 py-2"><b className="block text-body font-extrabold tabular-nums">{v}</b><span className="text-[12px] qn-soft">{t}</span></span>
-            ))}
-          </div>
+          <p className="text-small mt-1 qn-soft">{withOffers.length} دولة · {instantCount} بتفعيل فوري · يبدأ من {moneyExact(minAll)} شهريًا</p>
         </div>
-        <div className="hidden md:grid grid-cols-4 gap-2.5 flex-shrink-0">
-          {featured.slice(0, 8).map((c) => (
-            <button key={c.code} type="button" onClick={() => pickCountry(c.code)} title={c.nameAr} aria-label={`أرقام ${c.nameAr}`} className="p-1 rounded-lg hover:bg-white/15 transition-colors"><Flag code={c.code} className="qn-flag" /></button>
+        <div className="hidden md:flex items-center gap-1.5 flex-shrink-0">
+          {featured.slice(0, 6).map((c) => (
+            <button key={c.code} type="button" onClick={() => chooseCountry(c.code)} title={c.nameAr} aria-label={`أرقام ${c.nameAr}`} className="p-1 rounded-lg hover:bg-white/15 transition-colors"><Flag code={c.code} className="qn-flag" /></button>
           ))}
         </div>
       </section>
 
-      <section aria-label="الدولة">
-        {step(1, 'اختر الدولة', 'الدول الأكثر طلبًا، أو ابحث في كل الدول.', <div className="w-full sm:w-72"><CountryPicker value={country} onChange={setCountry} allowAll /></div>)}
-        <div className="qn-row flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
-          <button type="button" aria-pressed={!country} onClick={() => setCountry('')} className={cn('qn-card relative text-start rounded-card border p-3 w-40 flex-shrink-0', !country ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
-            {!country && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
-            <span className="h-7 w-9 rounded-md bg-primary/10 text-primary flex items-center justify-center"><Globe2 className="h-4 w-4" /></span>
-            <span className="block font-bold text-small mt-2">كل الدول</span>
-            <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(minAll)} / شهر</span>
-          </button>
-          {featured.map((c) => {
-            const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
-            const sel = country === c.code;
+      <div ref={topRef} className="scroll-mt-24" />
+      <nav aria-label="خطوات الشراء">
+        <ol className="grid grid-cols-4 gap-2">
+          {STEPS.map((t, i) => {
+            const n = (i + 1) as 1 | 2 | 3 | 4;
+            const done = n < stepNo;
+            const on = n === stepNo;
+            const can = n <= reached && n !== stepNo;
             return (
-              <button key={c.code} type="button" aria-pressed={sel} onClick={() => setCountry(sel ? '' : c.code)} className={cn('qn-card relative text-start rounded-card border p-3 w-40 flex-shrink-0', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
-                {sel && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
-                <Flag code={c.code} className="qn-flag-md" />
-                <span className="block font-bold text-small mt-2 truncate">{c.nameAr}</span>
-                <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(min)} / شهر</span>
-                <span className="block mt-1.5">
-                  {docsOk(c)
-                    ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Zap className="h-3 w-3" />تفعيل فوري</span>
-                    : <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300">يتطلب مستندات</span>}
-                </span>
-              </button>
+              <li key={t}>
+                <button type="button" disabled={!can} aria-current={on ? 'step' : undefined} onClick={() => can && go(n)} className={cn('w-full text-start rounded-xl border px-3 py-2.5 flex items-center gap-2.5 transition-colors', on ? 'border-primary bg-primary/5' : 'border-border-light dark:border-border-dark', can ? 'hover:border-primary/40' : 'cursor-default')}>
+                  <span className={cn('h-7 w-7 rounded-full text-[12px] font-bold inline-flex items-center justify-center flex-shrink-0', done ? 'bg-success text-white' : on ? 'bg-primary text-white' : 'bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark')}>{done ? <Check className="h-4 w-4" /> : n}</span>
+                  <span className={cn('text-small font-semibold truncate hidden sm:block', !on && !done && 'text-muted-light dark:text-muted-dark')}>{t}</span>
+                </button>
+              </li>
             );
           })}
-        </div>
-      </section>
+        </ol>
+      </nav>
 
-      <Card className="p-4 lg:p-5 space-y-4">
-        {step(2, 'حدّد المواصفات', 'نوع الرقم والخدمات التي تحتاجها.')}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <div role="group" aria-label="نوع الرقم" className="flex flex-wrap items-center gap-1.5">
-            <span className="text-small text-muted-light dark:text-muted-dark me-1">النوع</span>
-            {chip(!type, 'الكل', () => setType(''), 't-all')}
-            {ALL_TYPES.map((tp) => {
-              const ok = !cur || cur.offers.some((o) => o.type === tp);
-              return chip(type === tp, TYPE_LABEL[tp], () => setType(type === tp ? '' : tp), `t-${tp}`, !ok, ok ? undefined : `غير متاح في ${cur?.nameAr}`);
+      {stepNo === 1 && (
+        <Card className="p-4 lg:p-5 space-y-4">
+          <div className="flex items-end justify-between gap-3 flex-wrap">
+            <div>
+              <p className="text-body font-bold">اختر الدولة</p>
+              <p className="text-[12.5px] text-muted-light dark:text-muted-dark">الدولة التي سيتصل منها عملاؤك أو تتصل بهم.</p>
+            </div>
+            <div className="w-full sm:w-72"><CountryPicker value={country} onChange={chooseCountry} /></div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {featured.map((c) => {
+              const min = Math.min(...c.offers.map((o) => o.monthlyUsd));
+              const sel = country === c.code;
+              return (
+                <button key={c.code} type="button" aria-pressed={sel} onClick={() => chooseCountry(c.code)} className={cn('qn-card relative text-start rounded-card border p-3', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
+                  {sel && <Check className="h-4 w-4 text-primary absolute top-2.5 end-2.5" />}
+                  <Flag code={c.code} className="qn-flag-md" />
+                  <span className="block font-bold text-small mt-2 truncate">{c.nameAr}</span>
+                  <span className="block text-[12px] text-muted-light dark:text-muted-dark">من {moneyExact(min)} / شهر</span>
+                  <span className="block mt-1.5">{docsBadge(c)}</span>
+                </button>
+              );
             })}
           </div>
-          <div role="group" aria-label="الخدمات" className="flex flex-wrap items-center gap-1.5">
-            <span className="text-small text-muted-light dark:text-muted-dark me-1">الخدمات</span>
-            {(Object.keys(CAP_LABEL) as Capability[]).map((c) => chip(caps.includes(c), CAP_LABEL[c], () => setCaps((v) => (v.includes(c) ? v.filter((z) => z !== c) : [...v, c])), `c-${c}`))}
+        </Card>
+      )}
+
+      {stepNo === 2 && cur && (
+        <Card className="p-4 lg:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <p className="text-body font-bold">اختر نوع الرقم</p>
+              <p className="text-[12.5px] text-muted-light dark:text-muted-dark">الأنواع المتاحة في {cur.nameAr}.</p>
+            </div>
+            {summary}
           </div>
-          {chip(instant, <><Zap className="h-3.5 w-3.5" /> تفعيل فوري فقط</>, () => setInstant((v) => !v), 'inst')}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
-          <Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} />
-          <Select label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as '' | 'asc' | 'desc')}>
-            <option value="">الدول العربية أولًا</option>
-            <option value="asc">الأقل سعرًا</option>
-            <option value="desc">الأعلى سعرًا</option>
-          </Select>
-        </div>
-        {type && <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-1">{TYPE_HINT[type]}</p>}
-        {cur && cur.offers.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {ALL_TYPES.map((tp) => {
+              const offer = cur.offers.find((o) => o.type === tp);
+              const sel = type === tp;
+              const I = TYPE_ICON[tp];
+              return (
+                <button key={tp} type="button" disabled={!offer} aria-pressed={sel} onClick={() => offer && chooseType(tp)} className={cn('qn-card relative text-start rounded-card border p-4 flex flex-col gap-2', !offer ? 'qn-off border-border-light dark:border-border-dark' : sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
+                  {sel && <Check className="h-4 w-4 text-primary absolute top-3 end-3" />}
+                  <span className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><I className="h-5 w-5" /></span>
+                  <span className="font-bold text-body">{TYPE_LABEL[tp]}</span>
+                  <span className="text-[12.5px] text-muted-light dark:text-muted-dark leading-relaxed">{TYPE_HINT[tp]}</span>
+                  {offer ? (
+                    <>
+                      <span className="flex flex-wrap gap-1">{offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span>
+                      <span className="mt-auto pt-2 border-t border-border-light dark:border-border-dark"><b className="qn-price font-extrabold tabular-nums">{moneyExact(offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
+                    </>
+                  ) : <span className="mt-auto text-[12px] text-muted-light dark:text-muted-dark">غير متاح في {cur.nameAr}</span>}
+                </button>
+              );
+            })}
+          </div>
           <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/60 px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-small">
-            <span className="inline-flex items-center gap-2 font-bold"><Flag code={cur.code} />{cur.nameAr}</span>
             <span><span className="text-muted-light dark:text-muted-dark">الدقيقة الواردة:</span> <b>{rateMoney(cur.inboundPerMinUsd)}</b></span>
             <span><span className="text-muted-light dark:text-muted-dark">المكالمة الصادرة:</span> <b>حسب الدولة المتصل بها</b></span>
             <span><span className="text-muted-light dark:text-muted-dark">المستندات:</span> <b>{cur.docs.length ? cur.docs.map((d) => DOC_LABEL[d]).join('، ') : 'لا يحتاج'}</b></span>
           </div>
-        )}
-      </Card>
+          {type && (
+            <div role="group" aria-label="الخدمات" className="flex flex-wrap items-center gap-1.5">
+              <span className="text-small text-muted-light dark:text-muted-dark me-1">أحتاج رقمًا يدعم (اختياري)</span>
+              {(Object.keys(CAP_LABEL) as Capability[]).map((c) => chip(caps.includes(c), CAP_LABEL[c], () => setCaps((v) => (v.includes(c) ? v.filter((z) => z !== c) : [...v, c])), `c-${c}`))}
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-4">
+            <Button variant="secondary" onClick={() => go(1)}><ArrowRight className="h-4 w-4" /> رجوع</Button>
+            <Button className="text-white" disabled={!type} onClick={() => go(3)}>التالي <ArrowLeft className="h-4 w-4" /></Button>
+          </div>
+        </Card>
+      )}
 
-      <section id="buy-step-3" aria-label="الأرقام" className="scroll-mt-24">
-        {step(3, 'اختر الرقم', undefined, (
-          <div className="flex items-center gap-3 flex-wrap">
-            <p className="text-small"><b className="tabular-nums">{rows.length}</b> {rows.length > 2 && rows.length < 11 ? 'أرقام متاحة' : 'رقمًا متاحًا'}{dirty && <button type="button" onClick={clear} className="ms-2 text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}</p>
-            <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5">
+      {stepNo === 3 && cur && type && (
+        <Card className="p-4 lg:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <p className="text-body font-bold">اختر الرقم</p>
+              <p className="text-[12.5px] text-muted-light dark:text-muted-dark"><b className="tabular-nums text-current">{rows.length}</b> {rows.length > 2 && rows.length < 11 ? 'أرقام متاحة' : 'رقمًا متاحًا'}</p>
+            </div>
+            {summary}
+          </div>
+          <div className="flex items-end gap-3 flex-wrap">
+            <div className="w-full sm:w-64"><Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} /></div>
+            <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5 ms-auto">
               {([['cards', 'كروت', LayoutGrid], ['table', 'جدول', Rows3]] as const).map(([v, t, I]) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('h-8 px-3 rounded-md text-small font-medium inline-flex items-center gap-1.5 transition-colors', view === v ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current')} style={view === v ? { color: '#fff' } : undefined}><I className="h-4 w-4" />{t}</button>
               ))}
             </div>
           </div>
-        ))}
-
-      {cur && cur.offers.length === 0 ? (
-        <Card className="py-12 text-center"><p className="text-small text-muted-light dark:text-muted-dark">الأرقام في {cur.nameAr} غير متاحة حاليًا.</p></Card>
-      ) : rows.length === 0 ? (
-        <Card className="py-12 text-center">
-          <Search className="h-7 w-7 mx-auto text-muted-light dark:text-muted-dark" />
-          <p className="text-body font-semibold mt-2">لا توجد أرقام مطابقة</p>
-          <p className="text-small text-muted-light dark:text-muted-dark mt-1">جرّب أرقامًا أو دولة أخرى.</p>
-          {dirty && <Button size="sm" variant="secondary" className="mt-4" onClick={clear}>مسح الفلاتر</Button>}
-        </Card>
-      ) : (
-        <>
-          {view === 'cards' ? (
+          {rows.length === 0 ? (
+            <div className="py-10 text-center">
+              <Search className="h-7 w-7 mx-auto text-muted-light dark:text-muted-dark" />
+              <p className="text-body font-semibold mt-2">لا توجد أرقام مطابقة</p>
+              <p className="text-small text-muted-light dark:text-muted-dark mt-1">جرّب أرقامًا أخرى، أو غيّر الخدمات المطلوبة.</p>
+            </div>
+          ) : view === 'cards' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {rows.slice(0, limit).map((r) => (
-                <div key={r.e164} className="qn-card rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-3.5 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 min-w-0"><Flag code={r.country.code} className="qn-flag-sm" /><span className="text-small font-medium truncate">{r.country.nameAr}</span></span>
-                    <span className={cn('text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{TYPE_LABEL[r.offer.type]}</span>
-                  </div>
+                <button key={r.e164} type="button" onClick={() => choosePick(r)} className="qn-card text-start rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-3.5 flex flex-col gap-2.5">
                   <p className="qn-num font-extrabold leading-tight"><Ltr>{r.e164}</Ltr></p>
-                  <span className="flex flex-wrap items-center gap-1">
-                    {r.offer.caps.map((c) => <span key={c} className="text-[11px] px-1.5 py-0.5 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark whitespace-nowrap">{CAP_LABEL[c]}</span>)}
-                    <span className="ms-auto">{docsCell(r.country)}</span>
-                  </span>
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-2.5">
+                  <span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className="text-[11px] px-1.5 py-0.5 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark whitespace-nowrap">{CAP_LABEL[c]}</span>)}</span>
+                  <span className="mt-auto flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-2.5">
                     <span><b className="qn-price font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
-                    <Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button>
-                  </div>
-                </div>
+                    <span className="h-8 px-3 rounded-lg bg-primary text-white text-small font-semibold inline-flex items-center">اختيار</span>
+                  </span>
+                </button>
               ))}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark">
+            <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
               <table className="w-full text-small">
                 <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
-                  <tr>
-                    {([['الرقم'], ['الدولة', 1], ['النوع', 1], ['يدعم', 1], ['الاشتراك الشهري'], ['المستندات', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
-                  </tr>
+                  <tr>{['الرقم', 'يدعم', 'الاشتراك الشهري', ''].map((h, i) => <th key={i} className="text-start font-medium px-3 py-2.5 whitespace-nowrap">{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
                   {rows.slice(0, limit).map((r) => (
                     <tr key={r.e164} className="hover:bg-primary/[0.03]">
-                      <td className="px-3 py-2.5 whitespace-nowrap"><span className="flex items-center gap-2"><Flag code={r.country.code} className="md:hidden" /><b className="text-body"><Ltr>{r.e164}</Ltr></b></span></td>
-                      <td className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={r.country.code} /> {r.country.nameAr}</span></td>
-                      <td className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">{TYPE_LABEL[r.offer.type]}</td>
-                      <td className="hidden md:table-cell px-3 py-2.5"><span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span></td>
+                      <td className="px-3 py-2.5 whitespace-nowrap"><b className="text-body"><Ltr>{r.e164}</Ltr></b></td>
+                      <td className="px-3 py-2.5"><span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span></td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{moneyExact(r.offer.monthlyUsd)}</td>
-                      <td className="hidden md:table-cell px-3 py-2.5 min-w-[11rem]">{docsCell(r.country)}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-end"><Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button></td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-end"><Button size="sm" className="text-white" onClick={() => choosePick(r)}>اختيار</Button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          <div className="flex items-center justify-between gap-3 flex-wrap text-small text-muted-light dark:text-muted-dark">
-            <span>يعرض {Math.min(limit, rows.length)} من {rows.length}{country ? '' : ' — اختر دولة لعرض أرقام أكثر منها'}</span>
-            {rows.length > limit && <Button size="sm" variant="secondary" onClick={() => setLimit((l) => l + PAGE)}>عرض المزيد</Button>}
+          <div className="flex items-center justify-between gap-3 flex-wrap border-t border-border-light dark:border-border-dark pt-4">
+            <Button variant="secondary" onClick={() => go(2)}><ArrowRight className="h-4 w-4" /> رجوع</Button>
+            <span className="text-small text-muted-light dark:text-muted-dark">يعرض {Math.min(limit, rows.length)} من {rows.length}</span>
+            {rows.length > limit ? <Button size="sm" variant="secondary" onClick={() => setLimit((l) => l + PAGE)}>عرض المزيد</Button> : <span />}
           </div>
-        </>
+        </Card>
       )}
-      </section>
 
-      <BuyConfirmModal
-        pick={pick}
-        onClose={() => setPick(null)}
-        onBought={(id, needsDocs) => navigate(`/numbers/${id}${needsDocs ? '?docs=1' : ''}`)}
-      />
+      {stepNo === 4 && pick && (
+        <BuyReview
+          pick={pick}
+          summary={summary}
+          onBack={() => go(3)}
+          onBought={(id, needsDocs) => navigate(`/numbers/${id}${needsDocs ? '?docs=1' : ''}`)}
+        />
+      )}
     </div>
   );
 }
@@ -1038,7 +1060,7 @@ function ActivateModal({ n, open, onClose }: { n: OwnedNumber; open: boolean; on
 }
 
 /** Confirm a number from the table, then pay (or reserve while documents are reviewed). Who answers it and recording are set later in the number's settings. */
-function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onClose: () => void; onBought: (id: string, needsDocs: boolean) => void }): JSX.Element {
+function BuyReview({ pick, summary, onBack, onBought }: { pick: Avail; summary: ReactNode; onBack: () => void; onBought: (id: string, needsDocs: boolean) => void }): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const docs = useNumbersStore((s) => s.docs);
   const showToast = useUIStore((s) => s.showToast);
@@ -1056,7 +1078,6 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
     if (!pick || !c || !offer) return;
     // Answered by the default department's agent until changed in the number's settings.
     const route = routeFor(defaultAnswer(), voice);
-    onClose();
     // Documents first: nothing is bought or charged until they're approved and the first month is paid.
     if (needsDocs) {
       const res = buy(c.code, offer.type, pick.e164, { paid: false, route, record });
@@ -1075,48 +1096,63 @@ function BuyConfirmModal({ pick, onClose, onBought }: { pick: Avail | null; onCl
     );
   };
   return (
-    <Modal
-      open={!!pick}
-      onClose={onClose}
-      title="تأكيد شراء الرقم"
-      size="lg"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>إلغاء</Button>
-          <Button className="text-white" onClick={doBuy}>{needsDocs ? (docState === 'in_review' ? 'متابعة' : 'متابعة لرفع المستندات') : `ادفع ${moneyExact(total)}`}</Button>
-        </>
-      }
-    >
-      {pick && c && offer && (
-        <div className="space-y-4 text-small">
-          <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
-            <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><Ltr>{pick.e164}</Ltr></span>} />
-            <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
-            <Row k="الاشتراك الشهري" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
-            <Row k="التجديد" v="شهريًا من بطاقتك" />
-          </div>
-          {c.docs.length > 0 && (
-            <div className={cn('rounded-xl border p-3 flex items-start gap-2', docState === 'approved' ? 'border-success/30 bg-success/5' : 'border-warning/40 bg-warning/5')}>
-              <ShieldCheck className={cn('h-4 w-4 mt-0.5 flex-shrink-0', docState === 'approved' ? 'text-success' : 'text-warning')} />
-              <span>
-                {docState === 'approved'
-                  ? `مستنداتك لـ${c.nameAr} معتمدة، ويُفعَّل الرقم فور الدفع.`
-                  : docState === 'in_review'
-                    ? `مستنداتك لـ${c.nameAr} قيد المراجعة، ويُدفع الاشتراك بعد اعتمادها.`
-                    : `تتطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لا يُخصم أي مبلغ الآن، ويُدفع الاشتراك بعد اعتماد المستندات.`}
-              </span>
+    <Card className="p-4 lg:p-5 space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <p className="text-body font-bold">راجع طلبك</p>
+          <p className="text-[12.5px] text-muted-light dark:text-muted-dark">تأكد من التفاصيل قبل الدفع.</p>
+        </div>
+        {summary}
+      </div>
+      {c && offer && (
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] gap-4 text-small">
+          <div className="space-y-4">
+            <div className="rounded-card border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
+              <Row k="الرقم" v={<span className="inline-flex items-center gap-2"><Flag code={c.code} /><b className="text-body"><Ltr>{pick.e164}</Ltr></b></span>} />
+              <Row k="الدولة والنوع" v={`${c.nameAr} · ${TYPE_LABEL[offer.type]}`} />
+              <Row k="يدعم" v={offer.caps.map((x) => CAP_LABEL[x]).join('، ')} />
+              <Row k="الاشتراك الشهري" v={`${moneyExact(offer.monthlyUsd)} / شهر`} />
+              <Row k="التجديد" v="شهريًا من بطاقتك" />
             </div>
-          )}
-          {!needsDocs && (
-            <>
-              <StartBalancePicker e164={pick.e164} value={start} onChange={setStart} />
-              <TotalRow usd={total} />
-              <p className="text-[12px] text-muted-light dark:text-muted-dark">يُدفع الآن من بطاقتك المحفوظة، أو عبر Paymob إن لم توجد بطاقة. رصيد البداية يُدفع مرة واحدة، والاشتراك الشهري وحده يتجدد.</p>
-            </>
-          )}
+            {c.docs.length > 0 && (
+              <div className={cn('rounded-xl border p-3 flex items-start gap-2', docState === 'approved' ? 'border-success/30 bg-success/5' : 'border-warning/40 bg-warning/5')}>
+                <ShieldCheck className={cn('h-4 w-4 mt-0.5 flex-shrink-0', docState === 'approved' ? 'text-success' : 'text-warning')} />
+                <span>
+                  {docState === 'approved'
+                    ? `مستنداتك لـ${c.nameAr} معتمدة، ويُفعَّل الرقم فور الدفع.`
+                    : docState === 'in_review'
+                      ? `مستنداتك لـ${c.nameAr} قيد المراجعة، ويُدفع الاشتراك بعد اعتمادها.`
+                      : `تتطلب ${c.nameAr}: ${c.docs.map((d) => DOC_LABEL[d]).join('، ')}. لا يُخصم أي مبلغ الآن، ويُدفع الاشتراك بعد اعتماد المستندات.`}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="space-y-3">
+            {!needsDocs ? (
+              <>
+                <StartBalancePicker e164={pick.e164} value={start} onChange={setStart} />
+                <TotalRow usd={total} />
+                <p className="text-[12px] text-muted-light dark:text-muted-dark">يُدفع الآن من بطاقتك المحفوظة، أو عبر Paymob إن لم توجد بطاقة. رصيد البداية يُدفع مرة واحدة، والاشتراك الشهري وحده يتجدد.</p>
+              </>
+            ) : (
+              <div className="rounded-xl border border-border-light dark:border-border-dark p-3 space-y-1.5">
+                <p className="font-semibold">الخطوات التالية</p>
+                <ol className="list-decimal ps-5 space-y-1 text-muted-light dark:text-muted-dark">
+                  <li>رفع المستندات</li>
+                  <li>مراجعتها واعتمادها</li>
+                  <li>دفع الاشتراك الأول</li>
+                  <li>تفعيل الرقم</li>
+                </ol>
+              </div>
+            )}
+          </div>
         </div>
       )}
-    </Modal>
+      <div className="flex items-center justify-between gap-3 border-t border-border-light dark:border-border-dark pt-4">
+        <Button variant="secondary" onClick={onBack}><ArrowRight className="h-4 w-4" /> رجوع</Button>
+        <Button className="text-white" onClick={doBuy}>{needsDocs ? (docState === 'in_review' ? 'متابعة' : 'متابعة لرفع المستندات') : `انتقل للدفع · ${moneyExact(total)}`}</Button>
+      </div>
+    </Card>
   );
 }
 
