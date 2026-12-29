@@ -3288,6 +3288,50 @@ function useHandledBy(): (l: CommLog) => string {
 }
 
 /** «سجل المكالمات»: calls and texts of every number in one list, with the number and the person who handled each. */
+/** «الرقم» filter in the call log: a dropdown that shows each number's flag (a native select can't). */
+function NumberFilter({ numbers, value, onChange }: { numbers: OwnedNumber[]; value: string; onChange: (id: string) => void }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent): void => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+  }, [open]);
+  const cur = numbers.find((n) => n.id === value);
+  const item = (id: string, body: ReactNode): JSX.Element => (
+    <button key={id || 'all'} type="button" role="option" aria-selected={value === id} onClick={() => { onChange(id); setOpen(false); }} className={cn('w-full flex items-center gap-2.5 px-3 py-2 text-small text-start hover:bg-bg-light dark:hover:bg-bg-dark', value === id && 'bg-primary/5 font-semibold')}>
+      {body}
+      {value === id && <Check className="h-4 w-4 text-primary ms-auto flex-shrink-0" />}
+    </button>
+  );
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-label="الرقم" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark px-3 flex items-center gap-2 text-small text-start hover:border-primary/40">
+        {cur ? <><Flag code={cur.country} /><span className="truncate">{cur.label}</span></> : <span className="truncate">الرقم: كل الأرقام</span>}
+        <ChevronDown className={cn('h-4 w-4 ms-auto flex-shrink-0 text-muted-light transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div role="listbox" className="absolute z-50 top-full mt-1 start-0 w-[22rem] max-w-[90vw] max-h-80 overflow-y-auto rounded-lg border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark shadow-card-hover py-1">
+          {item('', <><Globe2 className="h-4 w-4 text-muted-light flex-shrink-0" /><span>كل الأرقام</span></>)}
+          {numbers.map((n) => item(n.id, (
+            <>
+              <Flag code={n.country} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{n.label}</span>
+                <span className="block text-[12px] text-muted-light dark:text-muted-dark"><Ltr>{n.e164}</Ltr></span>
+              </span>
+            </>
+          )))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
   const numbers = useNumbersStore((s) => s.numbers);
   const allLogs = useNumbersStore((s) => s.logs);
@@ -3315,10 +3359,7 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
           <input aria-label="ابحث في السجل" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالرقم أو الاسم" className="w-full h-10 rounded-lg border border-border-light dark:border-border-dark bg-transparent ps-9 pe-3 text-small outline-none focus:border-primary" />
         </div>
         <div className="w-full sm:w-56">
-          <Select aria-label="الرقم" value={num} onChange={(e) => setNum(e.target.value)}>
-            <option value="">الرقم: كل الأرقام</option>
-            {numbers.map((n) => <option key={n.id} value={n.id}>{n.label} · {ltr(n.e164)}</option>)}
-          </Select>
+          <NumberFilter numbers={numbers} value={num} onChange={setNum} />
         </div>
         <div className="w-full sm:w-48">
           <Select aria-label="النوع" value={kind} onChange={(e) => setKind(e.target.value as LogFilter)}>
