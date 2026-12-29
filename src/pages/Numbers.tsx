@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { InternalCallsCard } from '@components/internalCalls/InternalCallsCard';
 import { useSoftphoneStore, type SoftphoneTab } from '@/store/useSoftphoneStore';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -45,6 +45,9 @@ import {
   Delete,
   CalendarClock,
   Send,
+  Zap,
+  LayoutGrid,
+  Rows3,
 } from 'lucide-react';
 import { Button, Card, DateRangePicker, Drawer, Hint, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
 import {
@@ -52,6 +55,7 @@ import {
   DOC_LABEL,
   NUMBERS_TOPUP,
   COUNTRIES_ARAB_FIRST,
+  NUMBER_COUNTRIES,
   isArab,
   DIALECT_LABEL,
   VOICE_PROMPT_TEMPLATES,
@@ -85,6 +89,7 @@ import {
   type NumberStatus,
   type CommLog,
   type NumberType,
+  type Capability,
   type OwnedNumber,
   type NumberCountry,
   type TypeOffer,
@@ -731,48 +736,108 @@ export function NumbersBuyPage(): JSX.Element {
   return <Navigate to="/numbers?tab=buy" replace />;
 }
 
+/** Popular countries: the hero's flags and the country cards. */
+const BUY_FEATURED = ['US', 'GB', 'AE', 'EG', 'DE', 'CA', 'SA', 'OM'];
+const BUY_CSS = `.qn-hero{background:linear-gradient(120deg,#1D4ED8 0%,#2563EB 45%,#3B82F6 100%)}.qn-soft{color:rgba(255,255,255,.85)}.qn-stat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18)}.qn-flags{position:absolute;inset-inline-end:28px;top:50%;transform:translateY(-50%);align-items:center}.qn-flag{width:52px;height:38px;border-radius:8px;box-shadow:0 6px 16px rgba(16,24,40,.25);outline:2px solid rgba(255,255,255,.75);margin-inline-start:-12px}.qn-flags>*:nth-child(odd){transform:translateY(-8px)}.qn-flag-md{width:40px;height:28px;border-radius:6px;box-shadow:0 1px 3px rgba(16,24,40,.12)}.qn-flag-sm{width:28px;height:20px;border-radius:4px}.qn-card{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),border-color .2s}.qn-card:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,24,40,.08);border-color:rgba(37,99,235,.4)}.qn-sel{border-color:#2563EB;background:rgba(37,99,235,.05);box-shadow:0 0 0 3px rgba(37,99,235,.15)}.qn-off{opacity:.55;cursor:not-allowed}.qn-h{font-size:1.3rem;line-height:1.4}.qn-num{font-size:1.3rem}.qn-price{font-size:1.15rem}@media (min-width:1024px){.qn-h{font-size:1.55rem}}@media (min-width:1280px){.qn-cc{grid-template-columns:repeat(5,minmax(0,1fr))}}@media (prefers-reduced-motion:reduce){.qn-card{transition:none}.qn-card:hover{transform:none}}`;
+
 function BuyNumbersPanel(): JSX.Element {
   const navigate = useNavigate();
   const docs = useNumbersStore((s) => s.docs);
   const owned = useNumbersStore((s) => s.numbers);
   const [country, setCountry] = useState('');
   const [type, setType] = useState<NumberType | ''>('');
+  const [caps, setCaps] = useState<Capability[]>([]);
+  const [instant, setInstant] = useState(false);
   const [contains, setContains] = useState('');
   const [sort, setSort] = useState<'' | 'asc' | 'desc'>('');
+  const [view, setView] = useState<'cards' | 'table'>('cards');
   const [limit, setLimit] = useState(PAGE);
   const [pick, setPick] = useState<Avail | null>(null);
   const digits = contains.replace(/\D/g, '');
+  const docsOk = (c: NumberCountry): boolean => c.docs.length === 0 || docs[c.code]?.status === 'approved';
   const rows = useMemo(() => {
-    const list = availableRows(country, type, digits).filter((r) => !owned.some((n) => n.e164 === r.e164));
+    let list = availableRows(country, type, digits).filter((r) => !owned.some((n) => n.e164 === r.e164));
+    if (caps.length) list = list.filter((r) => caps.every((c) => r.offer.caps.includes(c)));
+    if (instant) list = list.filter((r) => docsOk(r.country));
     return sort ? list.sort((a, b) => (a.offer.monthlyUsd - b.offer.monthlyUsd) * (sort === 'asc' ? 1 : -1)) : list;
-  }, [country, type, digits, owned, sort]);
-  useEffect(() => setLimit(PAGE), [country, type, digits, sort]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [country, type, digits, owned, caps, instant, sort, docs]);
+  useEffect(() => setLimit(PAGE), [country, type, digits, caps, instant, sort]);
   const cur = country ? countryOf(country) : undefined;
+  const dirty = !!(country || type || caps.length || instant || contains || sort);
+  const clear = (): void => { setCountry(''); setType(''); setCaps([]); setInstant(false); setContains(''); setSort(''); };
+  const withOffers = NUMBER_COUNTRIES.filter((c) => c.offers.length > 0);
+  const featured = BUY_FEATURED.map(countryOf).filter((c): c is NumberCountry => !!c);
+  const minAll = Math.min(...featured.filter((c) => c.offers.length).flatMap((c) => c.offers.map((o) => o.monthlyUsd)));
+  const chip = (on: boolean, label: ReactNode, onClick: () => void, key: string, disabled?: boolean, title?: string): JSX.Element => (
+    <button key={key} type="button" aria-pressed={on} disabled={disabled} title={title} onClick={onClick} className={cn('h-9 px-3.5 rounded-full border text-small font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5', on ? 'bg-primary text-white border-primary' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark hover:border-primary/40', disabled && 'opacity-50 cursor-not-allowed')}>{label}</button>
+  );
   const docsCell = (c: NumberCountry): JSX.Element => {
-    if (c.docs.length === 0) return <span className="text-success font-medium">لا يحتاج</span>;
+    if (c.docs.length === 0) return <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3.5 w-3.5" /> تفعيل فوري</span>;
     const st = docs[c.code]?.status;
-    if (st === 'approved') return <span className="text-success font-medium inline-flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5" /> معتمدة</span>;
-    if (st === 'in_review') return <span className="text-primary font-medium">قيد المراجعة</span>;
-    return <span className="text-amber-700 dark:text-amber-300">{c.docs.map((d) => DOC_LABEL[d]).join('، ')}</span>;
+    if (st === 'approved') return <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><ShieldCheck className="h-3.5 w-3.5" /> مستنداتك معتمدة</span>;
+    if (st === 'in_review') return <span className="text-[12px] font-semibold text-primary">مستنداتك قيد المراجعة</span>;
+    return <span className="text-[12px] text-amber-700 dark:text-amber-300">يتطلب: {c.docs.map((d) => DOC_LABEL[d]).join('، ')}</span>;
   };
 
   return (
     <div className="space-y-5">
+      <style>{BUY_CSS}</style>
+      <section className="qn-hero relative overflow-hidden rounded-card text-white p-5 lg:p-6">
+        <div className="relative max-w-2xl">
+          <p className="qn-h font-extrabold leading-snug">رقم لشركتك في عشرات الدول خلال دقائق</p>
+          <p className="text-small mt-1.5 qn-soft">اختر الدولة والرقم المناسب، واستقبل المكالمات والرسائل وردّ عليها من Qhub مباشرة.</p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            {([[String(withOffers.length), 'دولة متاحة'], [moneyExact(minAll), 'يبدأ الرقم شهريًا'], ['فوري', 'تفعيل في دول كثيرة']] as const).map(([v, t]) => (
+              <span key={t} className="qn-stat rounded-xl px-3.5 py-2"><b className="block text-body font-extrabold tabular-nums">{v}</b><span className="text-[12px] qn-soft">{t}</span></span>
+            ))}
+          </div>
+        </div>
+        <div aria-hidden className="qn-flags hidden md:flex">
+          {BUY_FEATURED.slice(0, 6).map((c) => <Flag key={c} code={c} className="qn-flag" />)}
+        </div>
+      </section>
+
+      <section aria-label="الدول">
+        <div className="mb-3">
+          <p className="text-body font-bold">اختر الدولة</p>
+          <p className="text-[12.5px] text-muted-light dark:text-muted-dark">الدول الأكثر طلبًا، ويمكنك البحث في كل الدول من الفلتر أدناه.</p>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 qn-cc gap-3">
+          <button type="button" aria-pressed={!country} onClick={() => setCountry('')} className={cn('qn-card text-start rounded-card border p-3.5', !country ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark')}>
+            <span className="flex items-center gap-2.5">
+              <span className="h-8 w-10 rounded-md bg-primary/10 text-primary flex items-center justify-center flex-shrink-0"><Globe2 className="h-5 w-5" /></span>
+              <span className="min-w-0"><span className="block font-bold text-body">كل الدول</span><span className="block text-[12px] text-muted-light dark:text-muted-dark">{withOffers.length} دولة</span></span>
+            </span>
+            <span className="block mt-3 text-[12px] text-muted-light dark:text-muted-dark">يبدأ من <b className="text-body">{moneyExact(minAll)}</b> / شهر</span>
+          </button>
+          {featured.map((c) => {
+            const has = c.offers.length > 0;
+            const min = has ? Math.min(...c.offers.map((o) => o.monthlyUsd)) : 0;
+            const sel = country === c.code;
+            return (
+              <button key={c.code} type="button" disabled={!has} aria-pressed={sel} onClick={() => setCountry(sel ? '' : c.code)} className={cn('qn-card text-start rounded-card border p-3.5', sel ? 'qn-sel' : 'border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark', !has && 'qn-off')}>
+                <span className="flex items-center gap-2.5">
+                  <Flag code={c.code} className="qn-flag-md" />
+                  <span className="min-w-0"><span className="block font-bold text-body leading-snug">{c.nameAr}</span><bdi dir="ltr" className="block text-[12px] text-muted-light dark:text-muted-dark tabular-nums">{c.dial}</bdi></span>
+                </span>
+                {has ? <span className="block mt-3 text-[12px] text-muted-light dark:text-muted-dark">يبدأ من <b className="text-body">{moneyExact(min)}</b> / شهر</span> : <span className="block mt-3 text-[12px] font-semibold text-muted-light dark:text-muted-dark">قريبًا</span>}
+                {has && (
+                  <span className="flex flex-wrap gap-1 mt-2">
+                    {docsOk(c)
+                      ? <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-success/10 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><Zap className="h-3 w-3" />تفعيل فوري</span>
+                      : <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-warning/15 text-amber-700 dark:text-amber-300">يتطلب مستندات</span>}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       <Card className="p-4 lg:p-5 space-y-4">
-        <p className="text-small text-muted-light dark:text-muted-dark">اختر الرقم المناسب من الجدول. الاشتراك الشهري من بطاقتك، والمكالمات والرسائل من رصيد الرقم.</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <CountryPicker value={country} onChange={setCountry} allowAll />
-          <Select label="نوع الرقم" value={type} onChange={(e) => setType(e.target.value as NumberType | '')}>
-            <option value="">كل الأنواع</option>
-            {ALL_TYPES.map((tp) => {
-              const on = !cur || cur.offers.some((o) => o.type === tp);
-              return (
-                <option key={tp} value={tp} disabled={!on}>
-                  {TYPE_LABEL[tp]}{on ? '' : ` — غير متاح في ${cur?.nameAr}`}
-                </option>
-              );
-            })}
-          </Select>
           <Input label="يحتوي على الأرقام" dir="ltr" inputMode="numeric" placeholder="مثال: 555" value={contains} onChange={(e) => setContains(e.target.value)} />
           <Select label="الترتيب" value={sort} onChange={(e) => setSort(e.target.value as '' | 'asc' | 'desc')}>
             <option value="">الدول العربية أولًا</option>
@@ -780,63 +845,104 @@ function BuyNumbersPanel(): JSX.Element {
             <option value="desc">الأعلى سعرًا</option>
           </Select>
         </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div role="group" aria-label="نوع الرقم" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-small text-muted-light dark:text-muted-dark me-1">النوع</span>
+            {chip(!type, 'الكل', () => setType(''), 't-all')}
+            {ALL_TYPES.map((tp) => {
+              const ok = !cur || cur.offers.some((o) => o.type === tp);
+              return chip(type === tp, TYPE_LABEL[tp], () => setType(type === tp ? '' : tp), `t-${tp}`, !ok, ok ? undefined : `غير متاح في ${cur?.nameAr}`);
+            })}
+          </div>
+          <div role="group" aria-label="الخدمات" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-small text-muted-light dark:text-muted-dark me-1">الخدمات</span>
+            {(Object.keys(CAP_LABEL) as Capability[]).map((c) => chip(caps.includes(c), CAP_LABEL[c], () => setCaps((v) => (v.includes(c) ? v.filter((z) => z !== c) : [...v, c])), `c-${c}`))}
+          </div>
+          {chip(instant, <><Zap className="h-3.5 w-3.5" /> تفعيل فوري فقط</>, () => setInstant((v) => !v), 'inst')}
+        </div>
         {type && <p className="text-[12px] text-muted-light dark:text-muted-dark -mt-1">{TYPE_HINT[type]}</p>}
         {cur && cur.offers.length > 0 && (
-          <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/60 px-4 py-3 flex flex-wrap gap-x-6 gap-y-1 text-small">
+          <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/60 px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-small">
+            <span className="inline-flex items-center gap-2 font-bold"><Flag code={cur.code} />{cur.nameAr}</span>
             <span><span className="text-muted-light dark:text-muted-dark">الدقيقة الواردة:</span> <b>{rateMoney(cur.inboundPerMinUsd)}</b></span>
             <span><span className="text-muted-light dark:text-muted-dark">المكالمة الصادرة:</span> <b>حسب الدولة المتصل بها</b></span>
             <span><span className="text-muted-light dark:text-muted-dark">المستندات:</span> <b>{cur.docs.length ? cur.docs.map((d) => DOC_LABEL[d]).join('، ') : 'لا يحتاج'}</b></span>
           </div>
         )}
+        <div className="flex items-center justify-between gap-3 flex-wrap border-t border-border-light dark:border-border-dark pt-3">
+          <p className="text-small">
+            <b className="tabular-nums">{rows.length}</b> {rows.length > 2 && rows.length < 11 ? 'أرقام متاحة' : 'رقمًا متاحًا'}
+            {dirty && <button type="button" onClick={clear} className="ms-2 text-[12px] font-semibold text-primary hover:underline">مسح الفلاتر</button>}
+          </p>
+          <div role="group" aria-label="طريقة العرض" className="inline-flex rounded-lg border border-border-light dark:border-border-dark p-0.5">
+            {([['cards', 'كروت', LayoutGrid], ['table', 'جدول', Rows3]] as const).map(([v, t, I]) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cn('h-8 px-3 rounded-md text-small font-medium inline-flex items-center gap-1.5 transition-colors', view === v ? 'bg-primary text-white' : 'text-muted-light dark:text-muted-dark hover:text-current')} style={view === v ? { color: '#fff' } : undefined}><I className="h-4 w-4" />{t}</button>
+            ))}
+          </div>
+        </div>
+      </Card>
 
-        {cur && cur.offers.length === 0 ? (
-          <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">الأرقام في {cur.nameAr} غير متاحة حاليًا.</p>
-        ) : rows.length === 0 ? (
-          <p className="text-small text-muted-light dark:text-muted-dark py-10 text-center">لا توجد أرقام مطابقة. جرّب أرقامًا أو دولة أخرى.</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark">
+      {cur && cur.offers.length === 0 ? (
+        <Card className="py-12 text-center"><p className="text-small text-muted-light dark:text-muted-dark">الأرقام في {cur.nameAr} غير متاحة حاليًا.</p></Card>
+      ) : rows.length === 0 ? (
+        <Card className="py-12 text-center">
+          <Search className="h-7 w-7 mx-auto text-muted-light dark:text-muted-dark" />
+          <p className="text-body font-semibold mt-2">لا توجد أرقام مطابقة</p>
+          <p className="text-small text-muted-light dark:text-muted-dark mt-1">جرّب أرقامًا أو دولة أخرى.</p>
+          {dirty && <Button size="sm" variant="secondary" className="mt-4" onClick={clear}>مسح الفلاتر</Button>}
+        </Card>
+      ) : (
+        <>
+          {view === 'cards' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              {rows.slice(0, limit).map((r) => (
+                <div key={r.e164} className="qn-card rounded-card border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 min-w-0"><Flag code={r.country.code} className="qn-flag-sm" /><span className="text-small font-medium truncate">{r.country.nameAr}</span></span>
+                    <span className={cn('text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{TYPE_LABEL[r.offer.type]}</span>
+                  </div>
+                  <p className="qn-num font-extrabold leading-tight"><Ltr>{r.e164}</Ltr></p>
+                  <span className="flex flex-wrap gap-1">
+                    {r.offer.caps.map((c) => <span key={c} className="text-[11px] px-1.5 py-0.5 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark whitespace-nowrap">{CAP_LABEL[c]}</span>)}
+                  </span>
+                  {docsCell(r.country)}
+                  <div className="mt-auto flex items-end justify-between gap-3 border-t border-border-light dark:border-border-dark pt-3">
+                    <span><b className="qn-price font-extrabold tabular-nums">{moneyExact(r.offer.monthlyUsd)}</b><span className="text-[12px] text-muted-light dark:text-muted-dark"> / شهر</span></span>
+                    <Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark">
               <table className="w-full text-small">
                 <thead className="bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark">
                   <tr>
-                    {([['الرقم'], ['الدولة', 1], ['النوع', 1], ['يدعم', 1], ['الاشتراك الشهري', 1], ['المستندات', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
+                    {([['الرقم'], ['الدولة', 1], ['النوع', 1], ['يدعم', 1], ['الاشتراك الشهري'], ['المستندات', 1], ['']] as [string, number?][]).map(([h, wide], i) => <th key={i} className={cn('text-start font-medium px-3 py-2.5 whitespace-nowrap', wide && 'hidden md:table-cell')}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light dark:divide-border-dark">
                   {rows.slice(0, limit).map((r) => (
                     <tr key={r.e164} className="hover:bg-primary/[0.03]">
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <b className="text-body"><Ltr>{r.e164}</Ltr></b>
-                        <span className="md:hidden block text-[12px] text-muted-light dark:text-muted-dark mt-0.5">
-                          <span className="flex items-center gap-1.5"><Flag code={r.country.code} /> {r.country.nameAr} · {TYPE_LABEL[r.offer.type]}</span>
-                          <b className="block mt-0.5 text-text-light dark:text-text-dark">{moneyExact(r.offer.monthlyUsd)} / شهر</b>
-                          {r.country.docs.length > 0 && <span className="block mt-0.5 whitespace-normal">المستندات: {docsCell(r.country)}</span>}
-                        </span>
-                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap"><span className="flex items-center gap-2"><Flag code={r.country.code} className="md:hidden" /><b className="text-body"><Ltr>{r.e164}</Ltr></b></span></td>
                       <td className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-2"><Flag code={r.country.code} /> {r.country.nameAr}</span></td>
                       <td className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap">{TYPE_LABEL[r.offer.type]}</td>
-                      <td className="hidden md:table-cell px-3 py-2.5">
-                        <span className="flex flex-wrap gap-1">
-                          {r.offer.caps.map((cap) => <span key={cap} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[cap]}</span>)}
-                        </span>
-                      </td>
-                      <td className="hidden md:table-cell px-3 py-2.5 whitespace-nowrap font-semibold">{moneyExact(r.offer.monthlyUsd)}</td>
-                      <td className="hidden md:table-cell px-3 py-2.5 min-w-[11rem] text-[12.5px]">{docsCell(r.country)}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-end">
-                        <Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button>
-                      </td>
+                      <td className="hidden md:table-cell px-3 py-2.5"><span className="flex flex-wrap gap-1">{r.offer.caps.map((c) => <span key={c} className={cn('text-[11px] px-1.5 py-0.5 rounded-full whitespace-nowrap', CHIP_BLUE)}>{CAP_LABEL[c]}</span>)}</span></td>
+                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{moneyExact(r.offer.monthlyUsd)}</td>
+                      <td className="hidden md:table-cell px-3 py-2.5 min-w-[11rem]">{docsCell(r.country)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-end"><Button size="sm" className="text-white" onClick={() => setPick(r)}>شراء</Button></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between gap-3 flex-wrap text-small text-muted-light dark:text-muted-dark">
-              <span>يعرض {Math.min(limit, rows.length)} من {rows.length} رقمًا{country ? '' : ' — اختر دولة لعرض أرقام أكثر منها'}</span>
-              {rows.length > limit && <Button size="sm" variant="secondary" onClick={() => setLimit((l) => l + PAGE)}>عرض المزيد</Button>}
-            </div>
-          </>
-        )}
-      </Card>
+          )}
+          <div className="flex items-center justify-between gap-3 flex-wrap text-small text-muted-light dark:text-muted-dark">
+            <span>يعرض {Math.min(limit, rows.length)} من {rows.length}{country ? '' : ' — اختر دولة لعرض أرقام أكثر منها'}</span>
+            {rows.length > limit && <Button size="sm" variant="secondary" onClick={() => setLimit((l) => l + PAGE)}>عرض المزيد</Button>}
+          </div>
+        </>
+      )}
 
       <BuyConfirmModal
         pick={pick}
