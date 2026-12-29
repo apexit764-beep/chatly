@@ -65,6 +65,13 @@ So always:
 3. Only then publish `index.html` (**every** copy — enumerate the tree, don't assume
    a count) and `version.json` last.
 
+Only changed files need uploading: the entry is built as `assets-v2/index.js` (fixed name), so a
+change that touches only app code in the entry renames no other chunk. `index.html` loads a hashed
+copy (`index-<hash>.js`) and an import map points the chunks' `./index.js` imports at it (see
+`stableEntryPlugin` in `vite.config.ts`). Upload both `index.js` and its hashed copy every deploy, and
+list new or changed files with `git diff --name-status HEAD~1 -- assets-v2 | grep -v '^D'` on the
+deploy commit, not by comparing names by eye.
+
 Files at the `dist/` root other than the HTML and `version.json` — the favicon
 `qhub-logo.svg` — are not under `assets-v2/`, so step 1 misses them. Upload them
 with the assets whenever they change; `index.html` links the favicon by that name.

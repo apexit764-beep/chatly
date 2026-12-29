@@ -1,7 +1,8 @@
 import { defineConfig, Plugin } from 'vite';
+import type { OutputChunk } from 'rollup';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const r = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
@@ -30,9 +31,43 @@ function versionCheckPlugin(): Plugin {
   };
 }
 
+/**
+ * Deploys upload only what changed.
+ * The entry is built as `assets-v2/index.js` (no hash), so the ~100 chunks that import it keep their
+ * names when only app code in the entry changes. index.html loads a hashed copy of the entry
+ * (`index-<hash>.js`, immutable like every other asset), and an import map points the chunks'
+ * `./index.js` imports at that same copy, so the browser runs one instance and never caches a stale entry.
+ */
+function stableEntryPlugin(): Plugin {
+  return {
+    name: 'stable-entry',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const entry = Object.values(bundle).find((c): c is OutputChunk => c.type === 'chunk' && c.isEntry);
+        const html = bundle['index.html'];
+        if (!entry || !html || html.type !== 'asset') return;
+        const hash = createHash('sha256').update(entry.code).digest('base64url').replace(/[-_]/g, '').slice(0, 8);
+        const copy = entry.fileName.replace(/\.js$/, `-${hash}.js`);
+        this.emitFile({ type: 'asset', fileName: copy, source: entry.code });
+        const from = `/${entry.fileName}`;
+        const to = `/${copy}`;
+        const src = String(html.source);
+        const tag = `<script type="module" crossorigin src="${from}"></script>`;
+        if (!src.includes(tag)) this.error(`stable-entry: entry script tag not found in index.html`);
+        html.source = src.replace(
+          tag,
+          `<script type="importmap">{"imports":{"${from}":"${to}"}}</script>\n    <script type="module" crossorigin src="${to}"></script>`,
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: '/',
-  plugins: [react(), versionCheckPlugin()],
+  plugins: [react(), versionCheckPlugin(), stableEntryPlugin()],
   resolve: {
     alias: {
       '@': r('./src'),
@@ -55,5 +90,11 @@ export default defineConfig({
     // chunk sticks even after the file is restored. A fresh directory gives
     // every chunk a URL no browser has an entry for. See CLAUDE.md § Deploying.
     assetsDir: 'assets-v2',
+    rollupOptions: {
+      output: {
+        // The entry keeps a fixed name, so the chunks that import it don't change name on every build.
+        entryFileNames: 'assets-v2/[name].js',
+      },
+    },
   },
 });
