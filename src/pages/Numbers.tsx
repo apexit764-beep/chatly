@@ -51,8 +51,9 @@ import {
   MapPin,
   Smartphone,
   Headphones,
+  UserRound,
 } from 'lucide-react';
-import { Button, Card, DateRangePicker, Drawer, Hint, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
+import { Avatar, Button, Card, DateRangePicker, Drawer, Hint, Input, Modal, Pager, Select, Textarea, useConfirm } from '@components/ui';
 import {
   CAP_LABEL,
   DOC_LABEL,
@@ -3389,7 +3390,15 @@ function AllCallsLog({ canUse }: { canUse: boolean }): JSX.Element {
                 const n = numbers.find((x) => x.id === l.numberId);
                 return (
                   <tr key={l.id} className="hover:bg-bg-light/60 dark:hover:bg-bg-dark/60">
-                    <td className="px-3 py-2.5 whitespace-nowrap">{nameOf(l.peer) ? <><b>{nameOf(l.peer)}</b> <span className="text-muted-light dark:text-muted-dark"><Ltr>{l.peer}</Ltr></span></> : <Ltr>{l.peer}</Ltr>}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <span className="flex items-center gap-2.5">
+                        {nameOf(l.peer) ? <Avatar name={nameOf(l.peer)!} size="sm" /> : <span className="h-8 w-8 rounded-full bg-bg-light dark:bg-bg-dark text-muted-light dark:text-muted-dark flex items-center justify-center flex-shrink-0"><UserRound className="h-4 w-4" /></span>}
+                        <span className="min-w-0">
+                          <span className="block font-semibold"><Ltr>{l.peer}</Ltr></span>
+                          {nameOf(l.peer) && <span className="block text-[12px] text-muted-light dark:text-muted-dark">{nameOf(l.peer)}</span>}
+                        </span>
+                      </span>
+                    </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <span className={cn('inline-flex items-center gap-1.5 font-semibold', bad ? 'text-danger' : k.tone)}><Icon className="h-4 w-4" /> {l.voicemail ? 'بريد صوتي' : callStatusLabel(l) ?? k.label}</span>
                     </td>
