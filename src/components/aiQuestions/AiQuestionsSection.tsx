@@ -336,17 +336,9 @@ function QuestionCard({ q, highlighted }: { q: AiQuestion; highlighted: boolean 
           {pending ? (
             <HoverTip
               tip={
-                left !== null ? (
-                  <>
-                    <b className="block">بانتظار الإجابة</b>
-                    {q.waits.length > 1 ? `${q.waits.length} عملاء ينتظرون الإجابة الآن.` : 'عميل ينتظر الإجابة الآن.'} إن لم يُجب أحد خلال {mmss(left)} تُحوَّل المحادثة لموظف.
-                  </>
-                ) : (
-                  <>
-                    <b className="block">بانتظار الإجابة</b>
-                    لا ينتظر أي عميل الآن. إجابتك يستخدمها المساعد في المرات القادمة.
-                  </>
-                )
+                left !== null
+                  ? `يُحوَّل لموظف بعد ${mmss(left)}${q.waits.length > 1 ? ` · ${q.waits.length} عملاء ينتظرون` : ''}`
+                  : 'لا ينتظر أي عميل الآن'
               }
             >
               <span
