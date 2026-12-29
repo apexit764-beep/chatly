@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ClipboardList, Link2, ListChecks, Loader2, MessagesSquare, Plus, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, ClipboardList, Link2, ListChecks, Loader2, Lock, MessagesSquare, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import { Button, Drawer, Hint, useConfirm } from '@components/ui';
 import { useAiKnowledgeStore } from '@/store/useAiKnowledgeStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -29,10 +29,20 @@ const HISTORY_FINDINGS: { q: string; a: string; count: number }[] = [
 
 type Src = 'history' | 'interview' | 'link';
 
+/** Demo: conversations per month on each account. The backend counts the real ones for the chosen period. */
+const DEMO_MONTHLY: Record<string, number> = { ch1: 140, ch2: 60, ch3: 5, ch4: 25, ch5: 0, ch6: 45, ch7: 90, ch8: 0 };
+/** Demo: WhatsApp history imported through Coexistence when the number was linked. */
+const DEMO_IMPORTED: Record<string, number> = { ch1: 820 };
+const conversationsIn = (accountId: string | null, months: number): number => {
+  const ids = accountId ? [accountId] : Object.keys(DEMO_MONTHLY);
+  return ids.reduce((n, id) => n + (DEMO_MONTHLY[id] ?? 0) * months + (DEMO_IMPORTED[id] ?? 0), 0);
+};
+const LOW_VOLUME = 20;
+
 const PERIODS: [number, string][] = [[1, 'آخر شهر'], [3, 'آخر 3 أشهر'], [6, 'آخر 6 أشهر']];
 
 const SOURCE_META: Record<Src, { label: string; Icon: typeof Link2; tone: string }> = {
-  history: { label: 'المحادثات السابقة', Icon: MessagesSquare, tone: 'bg-success/10 text-success' },
+  history: { label: 'المحادثات', Icon: MessagesSquare, tone: 'bg-success/10 text-success' },
   interview: { label: 'الأسئلة الموجّهة', Icon: ClipboardList, tone: 'bg-primary/10 text-primary' },
   link: { label: 'الروابط', Icon: Link2, tone: 'bg-violet-500/10 text-violet-600' },
 };
@@ -76,7 +86,7 @@ interface Props {
 }
 
 const STEPS: { key: Src | 'review'; label: string; Icon: typeof Link2 }[] = [
-  { key: 'history', label: 'المحادثات السابقة', Icon: MessagesSquare },
+  { key: 'history', label: 'المحادثات', Icon: MessagesSquare },
   { key: 'interview', label: 'أسئلة موجّهة', Icon: ClipboardList },
   { key: 'link', label: 'روابط', Icon: Link2 },
   { key: 'review', label: 'المراجعة', Icon: ListChecks },
@@ -103,14 +113,23 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
   const picked = drafts.filter((d) => d.pick && d.a.trim());
   const countOf = (src: Src): number => drafts.filter((d) => d.src === src).length;
 
-  const coex = account?.type === 'whatsapp' ? account.coexistence : undefined;
-  const historyBlock = !account
-    ? 'اختر حساب واتساب من الأعلى ليتعلّم المساعد من محادثاته السابقة.'
-    : account.type !== 'whatsapp' || !coex
-      ? 'هذه الخطوة متاحة فقط لأرقام واتساب المربوطة بطريقة Coexistence (التطبيق والـ API معًا).'
-      : !coex.history
-        ? 'لم تُستورد المحادثات السابقة عند ربط هذا الرقم، لذلك لا يمكن التعلّم منها.'
-        : null;
+  const [months, setMonths] = useState(3);
+  const [hist, setHist] = useState<'setup' | 'running' | 'done'>('setup');
+  const accId = account?.id ?? null;
+  const imported = account?.type === 'whatsapp' && account.coexistence?.history ? DEMO_IMPORTED[account.id] ?? 0 : 0;
+  const volume = conversationsIn(accId, months) - (accId && !imported ? DEMO_IMPORTED[accId] ?? 0 : 0);
+  const noChats = conversationsIn(accId, 6) - (accId && !imported ? DEMO_IMPORTED[accId] ?? 0 : 0) === 0;
+  const analyse = (): void => {
+    setHist('running');
+    window.setTimeout(() => {
+      const few = volume < LOW_VOLUME;
+      const found = (few ? HISTORY_FINDINGS.slice(0, 2) : HISTORY_FINDINGS)
+        .map((f) => ({ q: f.q, a: f.a, count: Math.max(2, Math.round(f.count * Math.min(1, volume / 400) * (months / 3) + (few ? 0 : f.count / 2))) }));
+      put('history', found);
+      useAiKnowledgeStore.getState().markAnalyzed(scope);
+      setHist('done');
+    }, 1600);
+  };
 
   const cur = STEPS[step].key;
   const finish = (): void => {
@@ -126,13 +145,14 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
           const done = i < step;
           const active = i === step;
           const n = key === 'review' ? 0 : countOf(key);
+          const locked = key === 'history' && noChats;
           return (
             <li key={key} className="flex items-center flex-1 last:flex-none">
               <button type="button" onClick={() => setStep(i)} aria-current={active ? 'step' : undefined} className="flex flex-col items-center gap-1 min-w-[64px]">
-                <span className={cn('h-9 w-9 rounded-full flex items-center justify-center border-2', active ? 'border-primary bg-primary text-white' : done ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark text-muted-light')}>
-                  {done && n > 0 ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                <span className={cn('h-9 w-9 rounded-full flex items-center justify-center border-2', locked ? (active ? 'border-muted-light bg-bg-light dark:bg-bg-dark text-muted-light' : 'border-border-light dark:border-border-dark bg-bg-light dark:bg-bg-dark text-muted-light') : active ? 'border-primary bg-primary text-white' : done ? 'border-primary bg-primary/10 text-primary' : 'border-border-light dark:border-border-dark text-muted-light')}>
+                  {locked ? <Lock className="h-4 w-4" /> : done && n > 0 ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                 </span>
-                <span className={cn('text-[11px] font-semibold whitespace-nowrap', active ? 'text-primary' : 'text-muted-light dark:text-muted-dark')}>{label}{n > 0 && key !== 'review' ? ` (${n})` : ''}</span>
+                <span className={cn('text-[11px] font-semibold whitespace-nowrap', active && !locked ? 'text-primary' : 'text-muted-light dark:text-muted-dark')}>{label}{n > 0 && key !== 'review' ? ` (${n})` : ''}</span>
               </button>
               {i < STEPS.length - 1 && <span className={cn('h-0.5 flex-1 mx-1 -mt-5 rounded-full', i < step ? 'bg-primary' : 'bg-border-light dark:bg-border-dark')} />}
             </li>
@@ -141,9 +161,17 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
       </ol>
 
       <div className="flex-1">
-        {cur === 'history' && (historyBlock
-          ? <p className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light dark:bg-bg-dark p-4 text-small text-muted-light dark:text-muted-dark leading-relaxed">{historyBlock} تخطَّ هذه الخطوة وأكمل بالمصادر الأخرى.</p>
-          : <HistoryStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'history')} onFound={(f) => put('history', f)} patch={patch} />)}
+        {cur === 'history' && (noChats
+          ? (
+            <div className="rounded-xl border border-border-light dark:border-border-dark bg-bg-light dark:bg-bg-dark p-4 flex gap-3">
+              <MessagesSquare className="h-5 w-5 text-muted-light flex-shrink-0 mt-0.5" />
+              <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed">
+                <b className="text-current block mb-0.5">{accId ? 'لا توجد محادثات على هذا الحساب بعد' : 'لا توجد محادثات على حساباتك بعد'}</b>
+                بعد أن يبدأ عملاؤك بمراسلتك، ارجع إلى هذه الخطوة ليتعلّم المساعد منها. يمكنك الآن تخطّيها والإكمال بالمصادر الأخرى.
+              </p>
+            </div>
+          )
+          : <HistoryStep phase={hist} account={account} months={months} setMonths={(m) => { setMonths(m); if (hist === 'done') setHist('setup'); }} volumeOf={(m) => conversationsIn(accId, m) - (accId && !imported ? DEMO_IMPORTED[accId] ?? 0 : 0)} imported={imported} drafts={drafts.filter((d) => d.src === 'history')} patch={patch} onRerun={analyse} />)}
         {cur === 'interview' && <InterviewStep scope={scope} onChange={(items) => put('interview', items)} />}
         {cur === 'link' && <LinksStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'link')} onFound={(f) => setDrafts((ds) => [...ds, ...f.filter((i) => !known(i.q)).map((i) => ({ ...i, id: did(), src: 'link' as const, pick: true }))])} patch={patch} />}
         {cur === 'review' && (drafts.length === 0
@@ -166,7 +194,12 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
         <span className="flex-1" />
         {cur !== 'review' ? (
           <>
-            {countOf(cur) ? <Button onClick={() => setStep(step + 1)}>التالي</Button> : <Button variant="secondary" onClick={() => setStep(step + 1)}>تخطّي</Button>}
+            {cur === 'history' && !noChats && hist !== 'done' ? (
+              <>
+                <Button variant="ghost" disabled={hist === 'running'} onClick={() => setStep(step + 1)}>تخطّي</Button>
+                <Button disabled={hist === 'running'} onClick={analyse}>{hist === 'running' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} تحليل المحادثات</Button>
+              </>
+            ) : countOf(cur) ? <Button onClick={() => setStep(step + 1)}>التالي</Button> : <Button variant="secondary" onClick={() => setStep(step + 1)}>تخطّي</Button>}
           </>
         ) : (
           <Button disabled={!picked.length} onClick={finish}>إضافة إلى معرفة الشركة ({picked.length})</Button>
@@ -193,29 +226,39 @@ function DraftList({ drafts, patch }: { drafts: Draft[]; patch: (id: string, p: 
   );
 }
 
-function HistoryStep({ scope, known, drafts, onFound, patch }: { scope: string; known: (q: string) => boolean; drafts: Draft[]; onFound: (f: { q: string; a: string; count?: number }[]) => void; patch: (id: string, p: Partial<Draft>) => void }): JSX.Element {
-  const [months, setMonths] = useState(3);
-  const [running, setRunning] = useState(false);
-  const [ran, setRan] = useState(drafts.length > 0);
-  const run = (): void => {
-    setRunning(true);
-    window.setTimeout(() => {
-      onFound(HISTORY_FINDINGS.filter((f) => !known(f.q) || drafts.some((d) => d.q === f.q)).map((f) => ({ q: f.q, a: f.a, count: Math.max(1, Math.round((f.count * months) / 3)) })));
-      useAiKnowledgeStore.getState().markAnalyzed(scope);
-      setRunning(false); setRan(true);
-    }, 1600);
-  };
-  if (running) return <p className="flex items-center justify-center gap-2 py-16 text-small text-muted-light dark:text-muted-dark"><Loader2 className="h-5 w-5 animate-spin text-primary" /> جارٍ تحليل المحادثات...</p>;
+function HistoryStep({ phase, account, months, setMonths, volumeOf, imported, drafts, patch, onRerun }: { phase: 'setup' | 'running' | 'done'; account: Channel | null; months: number; setMonths: (m: number) => void; volumeOf: (m: number) => number; imported: number; drafts: Draft[]; patch: (id: string, p: Partial<Draft>) => void; onRerun: () => void }): JSX.Element {
+  const n = (v: number): string => v.toLocaleString('en-US');
+  const volume = volumeOf(months);
+  if (phase === 'running') return <p className="flex items-center justify-center gap-2 py-16 text-small text-muted-light dark:text-muted-dark"><Loader2 className="h-5 w-5 animate-spin text-primary" /> جارٍ تحليل {n(volume)} محادثة...</p>;
+  if (phase === 'done') {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-small text-muted-light dark:text-muted-dark">{drafts.length ? `وجدنا ${drafts.length} أسئلة متكررة في ${n(volume)} محادثة:` : 'لم نجد أسئلة جديدة. كل الأسئلة المتكررة موجودة في معرفة الشركة.'}</p>
+          <button type="button" onClick={onRerun} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline flex-shrink-0"><RefreshCw className="h-3.5 w-3.5" /> تحليل من جديد</button>
+        </div>
+        {drafts.length > 0 && <DraftList drafts={drafts} patch={patch} />}
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
-      <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed">نقرأ محادثات واتساب التي استُوردت عند ربط الرقم، ونستخرج الأسئلة التي يكررها عملاؤك وإجابات فريقك عليها. تُحذف أسماء العملاء وأرقامهم.</p>
-      <div className="flex items-center gap-2 flex-wrap">
-        {PERIODS.map(([m, l]) => <button key={m} type="button" onClick={() => setMonths(m)} className={cn('h-9 px-4 rounded-full border text-small font-semibold', months === m ? 'border-primary bg-primary/5 text-primary' : 'border-border-light dark:border-border-dark')}>{l}</button>)}
-        <Button variant={ran ? 'secondary' : 'primary'} onClick={run}>{ran ? 'تحليل من جديد' : 'تحليل المحادثات'}</Button>
+      <p className="text-small text-muted-light dark:text-muted-dark leading-relaxed">
+        نقرأ {account ? 'محادثات هذا الحساب' : 'محادثات كل حساباتك'}، ونستخرج الأسئلة التي يكررها عملاؤك وإجابات فريقك عليها. تُحذف أسماء العملاء وأرقامهم.
+      </p>
+      <div>
+        <span className="text-small font-semibold block mb-2">الفترة</span>
+        <div role="radiogroup" aria-label="الفترة" className="grid grid-cols-3 gap-2">
+          {PERIODS.map(([m, l]) => (
+            <button key={m} type="button" role="radio" aria-checked={months === m} onClick={() => setMonths(m)} className={cn('rounded-xl border-2 px-3 py-2.5 text-start transition-colors', months === m ? 'border-primary bg-primary/5' : 'border-border-light dark:border-border-dark hover:border-primary/40')}>
+              <b className={cn('text-small block', months === m && 'text-primary')}>{l}</b>
+              <span className="text-[11px] text-muted-light dark:text-muted-dark">{n(volumeOf(m))} محادثة</span>
+            </button>
+          ))}
+        </div>
       </div>
-      {ran && (drafts.length === 0
-        ? <p className="text-small text-muted-light dark:text-muted-dark text-center py-6">لم نجد أسئلة جديدة. كل الأسئلة المتكررة موجودة في معرفة الشركة.</p>
-        : <><p className="text-small text-muted-light dark:text-muted-dark">وجدنا {drafts.length} أسئلة متكررة:</p><DraftList drafts={drafts} patch={patch} /></>)}
+      {imported > 0 && <p className="text-[12px] text-muted-light dark:text-muted-dark flex items-start gap-1.5"><MessagesSquare className="h-3.5 w-3.5 mt-0.5 flex-shrink-0 text-success" /> يشمل العدد {n(imported)} محادثة واتساب سابقة استُوردت عند ربط الرقم.</p>}
+      {volume < LOW_VOLUME && <p className="text-[12px] text-warning flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" /> عدد المحادثات قليل، لذلك قد تكون النتائج قليلة. جرّب فترة أطول.</p>}
     </div>
   );
 }
