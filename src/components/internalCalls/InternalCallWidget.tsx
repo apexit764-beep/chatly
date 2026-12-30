@@ -1,3 +1,4 @@
+import { useInternalCallsOn } from '@/store/useInternalPlanStore';
 import { useEffect, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff } from 'lucide-react';
 import { Avatar } from '@components/ui';
@@ -20,7 +21,7 @@ export function InternalCallWidget(): JSX.Element | null {
     const t = window.setInterval(() => tick((x) => x + 1), 1000);
     return () => window.clearInterval(t);
   }, [call?.phase]);
-  const allowed = usePermission().has('numbers.internal');
+  const allowed = useInternalCallsOn();
   if (!allowed || !call || !peer) return null;
   const secs = call.startedAt ? Math.floor((Date.now() - call.startedAt) / 1000) : 0;
   const dept = departments.find((d) => peer.departments.includes(d.id))?.name;
@@ -40,7 +41,6 @@ export function InternalCallWidget(): JSX.Element | null {
           <p className="text-body font-bold truncate">{peer.name}</p>
           <p className="text-[12px] text-white/60 truncate">{dept ?? ''}{call.phase === 'connected' ? `${dept ? ' · ' : ''}${mmss(secs)}` : ''}</p>
         </div>
-        <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-success/20 text-emerald-300 whitespace-nowrap">مجانية</span>
       </div>
       <div className="flex items-center justify-center gap-4 mt-4">
         {incoming ? (

@@ -1,3 +1,4 @@
+import { useInternalCallsOn, useInternalPlanStore, isPaid, INTERNAL_PLAN } from '@/store/useInternalPlanStore';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { InternalCallsCard } from '@components/internalCalls/InternalCallsCard';
 import { useSoftphoneStore, type SoftphoneTab } from '@/store/useSoftphoneStore';
@@ -192,6 +193,8 @@ export default function Numbers(): JSX.Element {
   const canUse = has('numbers.use');
   const tab: NumbersTab = asked === 'log' || asked === 'reports' ? asked : canManage && asked === 'buy' ? 'buy' : 'mine';
   const [howOpen, setHowOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const internalOn = useInternalPlanStore((s) => isPaid(s));
   const openPhone = useSoftphoneStore((s) => s.openPhone);
   const setTab = (t: NumbersTab): void => {
     const next = new URLSearchParams(params);
@@ -209,9 +212,17 @@ export default function Numbers(): JSX.Element {
           {numbers.length > 0 && <button type="button" onClick={() => setHowOpen((v) => !v)} className="ms-2 text-small font-semibold text-primary hover:underline">{howOpen ? 'إخفاء الشرح' : 'كيف تعمل؟'}</button>}
         </p>
       </div>
-        {canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) && (
-          <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: 'keypad' })}><PhoneCall className="h-4 w-4" /> مركز الاتصال</Button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {canManage && (
+            <Button variant="secondary" onClick={() => setInternalOpen(true)}>
+              <Users className="h-4 w-4" /> المكالمات الداخلية
+              <span className={cn('h-2 w-2 rounded-full', internalOn ? 'bg-success' : 'bg-slate-300 dark:bg-slate-600')} aria-label={internalOn ? 'مفعّلة' : 'متوقفة'} />
+            </Button>
+          )}
+          {(canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) || internalOn) && (
+            <Button className="text-white !bg-success hover:!bg-success/90" onClick={() => openPhone({ tab: canUse && numbers.some((n) => isLive(n) && n.caps.includes('voice')) ? 'keypad' : 'team' })}><PhoneCall className="h-4 w-4" /> مركز الاتصال</Button>
+          )}
+        </div>
       </div>
       {howOpen && numbers.length > 0 && <NumbersBrief />}
 
@@ -257,6 +268,7 @@ export default function Numbers(): JSX.Element {
         </Card>
       )}
 
+      {canManage && <InternalPlanModal open={internalOpen} onClose={() => setInternalOpen(false)} />}
       <BalanceAlertModal canTopUp={canManage} onTopUp={(id, auto) => navigate(`/numbers/${id}?topup=${auto ? 'auto' : '1'}`)} />
     </div>
   );
@@ -3548,7 +3560,7 @@ function NumbersWelcome({ canManage, onBuy }: { canManage: boolean; onBuy: () =>
         </ol>
         <div className="mt-4 rounded-xl border border-primary/20 bg-primary/[0.04] p-3 text-[12.5px] flex items-start gap-2">
           <Wallet className="h-4 w-4 text-primary flex-shrink-0 mt-0.5" />
-          <span><b>التكلفة:</b> الاشتراك الشهري للرقم من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه، فتعرف تكلفة كل خط وحده. المكالمات الداخلية بين الزملاء مجانية.</span>
+          <span><b>التكلفة:</b> الاشتراك الشهري للرقم من بطاقتك، والمكالمات والرسائل من رصيد الرقم نفسه، فتعرف تكلفة كل خط وحده. والمكالمات الداخلية بين الزملاء اشتراك شهري اختياري.</span>
         </div>
         {canManage && <Button className="text-white mt-4" onClick={onBuy}><Plus className="h-4 w-4" /> اشترِ رقمك الأول</Button>}
       </section>
@@ -3601,6 +3613,57 @@ function CustomerSearch({ onPick }: { onPick: (e164: string) => void }): JSX.Ele
   );
 }
 
+/**
+ * «المكالمات الداخلية»: a monthly add-on paid in advance from the card. Off = nothing is charged and the
+ * team doesn't see internal calls; switched off after paying, it keeps working to the end of the paid month.
+ */
+function InternalPlanModal({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
+  const { on, paidUntil, resume, cancel } = useInternalPlanStore();
+  const paid = useInternalPlanStore((s) => isPaid(s));
+  const pay = usePay();
+  const activate = useInternalPlanStore((s) => s.activate);
+  const { confirm } = useConfirm();
+  const showToast = useUIStore((s) => s.showToast);
+  const price = moneyExact(INTERNAL_PLAN.monthlyUsd);
+  const until = paidUntil ? formatDate(paidUntil) : '';
+  const checked = on && paid;
+  const flip = async (next: boolean): Promise<void> => {
+    if (next) {
+      if (paid) {
+        resume();
+        showToast('سيتجدد اشتراك المكالمات الداخلية تلقائيًا', 'success');
+        return;
+      }
+      const ok = await confirm({ title: 'تفعيل المكالمات الداخلية', message: `يُخصم ${price} من بطاقتك الآن، ثم كل شهر مقدّمًا.`, confirmText: `ادفع ${price} وفعّل`, variant: 'success' });
+      if (!ok) return;
+      pay({ kind: 'internal', usd: INTERNAL_PLAN.monthlyUsd }, activate, 'تم تفعيل المكالمات الداخلية');
+      return;
+    }
+    const ok = await confirm({ title: 'إيقاف المكالمات الداخلية', message: `تبقى تعمل حتى ${until}، ثم تتوقف ولا يُخصم شيء بعدها.`, confirmText: 'إيقاف التجديد', variant: 'warning' });
+    if (!ok) return;
+    cancel();
+    showToast(`تعمل المكالمات الداخلية حتى ${until}`, 'info');
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="المكالمات الداخلية" size="sm">
+      <div className="space-y-3">
+        <p className="text-small text-muted-light dark:text-muted-dark">مكالمات صوتية بين موظفيك من المتصفح، من «مركز الاتصال» أو «اتصل بزميل» في قائمة الحساب.</p>
+        <div className={cn('rounded-xl border p-4', checked ? 'border-success/40 bg-success/5' : 'border-border-light dark:border-border-dark')}>
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-body font-bold">تفعيل المكالمات الداخلية</span>
+            <Switch checked={checked} label="تفعيل المكالمات الداخلية" onChange={(v) => void flip(v)} />
+          </label>
+          <p className="text-[12.5px] text-muted-light dark:text-muted-dark mt-2 leading-relaxed">
+            اشتراك شهري <b className="text-current tabular-nums">{price}</b> يُخصم من بطاقتك مقدّمًا ويتجدد تلقائيًا. لا يُخصم شيء من رصيد الأرقام. إذا فشل الدفع تتوقف المكالمات الداخلية.
+          </p>
+          {checked && <p className="text-[12px] font-semibold text-success mt-2">مفعّلة · التجديد القادم {until}</p>}
+          {!on && paid && <p className="text-[12px] font-semibold text-warning mt-2">تعمل حتى {until}، ولن تتجدد.</p>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /* ── الهاتف (الشريط العلوي) ─────────────────────────────────────────── */
 const SOFT_TABS: [SoftphoneTab, string, typeof Grid3x3][] = [['keypad', 'لوحة المفاتيح', Grid3x3], ['log', 'السجل', History], ['team', 'الزملاء', Users]];
 
@@ -3617,11 +3680,11 @@ export function SoftphoneDrawer(): JSX.Element {
   const lines = canUse ? callable : [];
   const dest = to ? destOf(to)?.code : undefined;
   const from = lines.find((n) => n.id === numberId) ?? (dest ? lines.find((n) => n.country === dest) : undefined) ?? lines[0];
-  const canInternal = usePermission().has('numbers.internal');
+  const canInternal = useInternalCallsOn();
   const tabs = SOFT_TABS.filter(([k]) => (k === 'team' ? canInternal : lines.length > 0));
   const shown: SoftphoneTab = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0] ?? 'keypad';
   return (
-    <Drawer open={open} onClose={close} side="end" title="مركز الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : 'اتصل من أرقامك، أو بزملائك مجانًا.'} width="w-full sm:w-[420px]">
+    <Drawer open={open} onClose={close} side="end" title="مركز الاتصال" description={busy ? 'مكالمة جارية — أنهِها لإغلاق اللوحة.' : canInternal ? 'اتصل من أرقامك، أو بزملائك.' : 'اتصل من أرقامك.'} width="w-full sm:w-[420px]">
       <div className="space-y-4">
         {tabs.length > 1 && (
           <div role="tablist" className={cn('grid border-b border-border-light dark:border-border-dark -mx-5 px-5', tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>

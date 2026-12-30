@@ -1,3 +1,4 @@
+import { useInternalCallsOn } from '@/store/useInternalPlanStore';
 import { usePermission } from '@/hooks/usePermission';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -248,7 +249,7 @@ function ProfileChip({
   const setLanguage = useLanguageStore((s) => s.setLanguage);
   const openPhone = useSoftphoneStore((s) => s.openPhone);
   const missedCalls = useInternalCallStore((s) => newMissed(s.log, s.seenAt));
-  const canInternal = usePermission().has('numbers.internal');
+  const canInternal = useInternalCallsOn();
   const client = getAppMode() === 'client' && canInternal;
   const roleLabel = user.role === 'admin' ? t('مدير الحساب') : t('موظف');
   const dotColor = available === false ? 'bg-warning' : 'bg-success';

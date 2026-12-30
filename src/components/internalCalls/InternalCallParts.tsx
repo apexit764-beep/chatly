@@ -1,3 +1,4 @@
+import { useInternalCallsOn } from '@/store/useInternalPlanStore';
 import { useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Phone, PhoneMissed } from 'lucide-react';
 import { Avatar, Modal } from '@components/ui';
@@ -16,10 +17,10 @@ export function CallColleagueButton({ agent, size = 'sm' }: { agent: Agent; size
   const me = myAgentId();
   const busyLine = useInternalCallStore((s) => !!s.call);
   const showToast = useUIStore((s) => s.showToast);
-  const allowed = usePermission().has('numbers.internal');
+  const allowed = useInternalCallsOn();
   if (!allowed || agent.isAi || agent.id === me || agent.invitationStatus !== 'active') return null;
   const offline = agent.status === 'offline';
-  const label = offline ? `${agent.name} غير متصل الآن` : busyLine ? 'لديك مكالمة جارية' : `اتصال داخلي مجاني بـ ${agent.name}`;
+  const label = offline ? `${agent.name} غير متصل الآن` : busyLine ? 'لديك مكالمة جارية' : `اتصال داخلي بـ ${agent.name}`;
   return (
     <button
       type="button"
@@ -50,7 +51,7 @@ export function InternalCallsLogModal({ open, onClose }: { open: boolean; onClos
   const rows = useMemo(() => log.filter((l) => agents.some((a) => a.id === l.peerId)), [log, agents]);
   return (
     <Modal open={open} onClose={onClose} title="المكالمات الداخلية" size="lg">
-      <p className="text-small text-muted-light dark:text-muted-dark mb-3">مكالمات صوتية مجانية بين أعضاء الفريق من المتصفح، لا تُخصم من أي رصيد.</p>
+      <p className="text-small text-muted-light dark:text-muted-dark mb-3">مكالمات صوتية بين أعضاء الفريق من المتصفح، ولا تُخصم من رصيد الأرقام.</p>
       {rows.length === 0 ? (
         <p className="text-small text-muted-light dark:text-muted-dark py-8 text-center">لا توجد مكالمات داخلية بعد.</p>
       ) : (

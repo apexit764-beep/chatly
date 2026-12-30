@@ -53,7 +53,7 @@ export function InternalCallsCard({ bare }: { bare?: boolean } = {}): JSX.Elemen
             <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center" aria-label={`${missed} لم يُرد عليها`}>{missed}</span>
           )}
         </p>}
-        <p className={cn('text-[12px] text-muted-light dark:text-muted-dark', !bare && 'mt-0.5')}>مكالمات صوتية مجانية مع زملائك من المتصفح، لا تُخصم من أي رصيد.</p>
+        <p className={cn('text-[12px] text-muted-light dark:text-muted-dark', !bare && 'mt-0.5')}>مكالمات صوتية مع زملائك من المتصفح، ولا تُخصم من رصيد الأرقام.</p>
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-bg-light dark:bg-bg-dark p-1">
           {(['team', 'log'] as Tab[]).map((k) => (
             <button

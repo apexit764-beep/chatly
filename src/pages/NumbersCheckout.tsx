@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, CheckCircle2, CreditCard, Globe2, Loader2, Lock, Plus, ShieldCheck, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, CreditCard, Globe2, Loader2, Lock, Plus, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { Card, Input } from '@components/ui';
 import { cardLabel, usePaymentMethodsStore } from '@/store/usePaymentMethodsStore';
 import { TYPE_LABEL, cardChargeOk, countryOf, useNumbersStore, type NumberType, type OwnedNumber } from '@/store/useNumbersStore';
 import { clientCurrency, moneyExact } from '@/utils/aiBalance';
 import { formatMoney } from '@/utils/money';
+import { useInternalPlanStore } from '@/store/useInternalPlanStore';
 import { cn } from '@/utils/cn';
 
 /** What is being paid for on the Paymob checkout — a number's first month, or a balance top-up. */
 export type NumbersOrder =
   | { kind: 'buy'; /** Everything charged now, the starting balance included. */ usd: number; balanceUsd?: number; country: string; type: NumberType; e164: string; route: OwnedNumber['route']; record?: boolean }
   | { kind: 'pay'; usd: number; balanceUsd?: number; numberId: string; e164: string; /** A renewal paid by hand (a declined card, or auto-renew off). */ renewal?: boolean }
-  | { kind: 'topup'; usd: number; numberId: string; e164: string };
+  | { kind: 'topup'; usd: number; numberId: string; e164: string }
+  /** «المكالمات الداخلية»: the add-on's first month. */
+  | { kind: 'internal'; usd: number };
 
 type Step = 'checkout' | 'processing' | 'success' | 'failed';
 
@@ -26,6 +29,7 @@ export default function NumbersCheckout(): JSX.Element {
   const buy = useNumbersStore((s) => s.buy);
   const activatePaid = useNumbersStore((s) => s.activatePaid);
   const topUp = useNumbersStore((s) => s.topUp);
+  const activateInternal = useInternalPlanStore((s) => s.activate);
   const currency = clientCurrency();
   const usable = cards.filter((c) => cardChargeOk(c.expiry));
   const [step, setStep] = useState<Step>('checkout');
@@ -38,7 +42,7 @@ export default function NumbersCheckout(): JSX.Element {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   if (!order) return <Navigate to="/numbers" replace />;
   // Back to the number's own page (a new number's once it exists); before buying, back to the table.
-  const back = order.kind === 'buy' ? (boughtId ? `/numbers/${boughtId}` : '/numbers?tab=buy') : `/numbers/${order.numberId}`;
+  const back = order.kind === 'internal' ? '/numbers' : order.kind === 'buy' ? (boughtId ? `/numbers/${boughtId}` : '/numbers?tab=buy') : `/numbers/${order.numberId}`;
 
   const usingNew = selectedId === 'new';
   const newInvalid = usingNew && (card.number.replace(/\s/g, '').length < 13 || !card.name.trim() || !/^\d{2}\/\d{2}$/.test(card.exp) || card.cvv.length < 3);
@@ -46,7 +50,7 @@ export default function NumbersCheckout(): JSX.Element {
   const local = order.usd * currency.rate;
 
   const renewal = order.kind === 'pay' && !!order.renewal;
-  const title = order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد الاشتراك الشهري' : 'شراء رقم — الاشتراك الأول';
+  const title = order.kind === 'internal' ? 'المكالمات الداخلية — الاشتراك الشهري' : order.kind === 'topup' ? 'شحن رصيد الرقم' : renewal ? 'تجديد الاشتراك الشهري' : 'شراء رقم — الاشتراك الأول';
   const pay = (): void => {
     if (newInvalid) return;
     setStep('processing');
@@ -56,6 +60,7 @@ export default function NumbersCheckout(): JSX.Element {
       const label = usingNew ? `بطاقة جديدة •••• ${digits.slice(-4)}` : saved ? cardLabel(saved) : 'بطاقة';
       if (order.kind === 'buy') setBoughtId(buy(order.country, order.type, order.e164, { paid: true, route: order.route, record: order.record, balanceUsd: order.balanceUsd }).id ?? null);
       if (order.kind === 'pay') activatePaid(order.numberId, order.balanceUsd);
+      if (order.kind === 'internal') activateInternal();
       if (order.kind === 'topup') topUp(order.numberId, order.usd, `شحن رصيد — ${label}`);
       setStep('success');
     }, 1800);
@@ -82,11 +87,11 @@ export default function NumbersCheckout(): JSX.Element {
           <div className="h-20 w-20 rounded-full bg-success/15 text-success flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="h-10 w-10" />
           </div>
-          <h2 className="text-h1 font-bold mb-1">{order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الاشتراك وتجديد الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
+          <h2 className="text-h1 font-bold mb-1">{order.kind === 'internal' ? 'تم تفعيل المكالمات الداخلية' : order.kind === 'topup' ? 'تم شحن الرصيد بنجاح' : renewal ? 'تم دفع الاشتراك وتجديد الرقم' : 'تم الشراء وتفعيل الرقم'}</h2>
           <p className="text-body text-muted-light dark:text-muted-dark mb-5">
-            {order.kind === 'topup' ? <>أُضيف {moneyExact(order.usd)} إلى رصيد الرقم <bdi dir="ltr">{order.e164}</bdi>.</> : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
+            {order.kind === 'internal' ? <>يمكن لفريقك الآن الاتصال ببعضهم من «مركز الاتصال».</> : order.kind === 'topup' ? <>أُضيف {moneyExact(order.usd)} إلى رصيد الرقم <bdi dir="ltr">{order.e164}</bdi>.</> : <>الرقم <bdi dir="ltr">{order.e164}</bdi> جاهز للاستخدام.</>}
           </p>
-          <button onClick={() => navigate(back)} className="h-11 px-6 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium">الانتقال إلى الرقم</button>
+          <button onClick={() => navigate(back)} className="h-11 px-6 rounded-full bg-primary hover:bg-primary-dark text-white text-small font-medium">{order.kind === 'internal' ? 'العودة إلى الأرقام والاتصالات' : 'الانتقال إلى الرقم'}</button>
         </Card>
       </div>
     );
@@ -121,7 +126,7 @@ export default function NumbersCheckout(): JSX.Element {
           <div className="relative overflow-hidden rounded-card bg-gradient-to-l from-primary to-primary-dark p-5 text-white shadow-lg lg:p-6">
             <div className="relative flex items-center gap-4">
               <div className="h-14 w-14 rounded-2xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center flex-shrink-0">
-                {order.kind === 'topup' ? <Wallet className="h-7 w-7" /> : <Globe2 className="h-7 w-7" />}
+                {order.kind === 'topup' ? <Wallet className="h-7 w-7" /> : order.kind === 'internal' ? <Users className="h-7 w-7" /> : <Globe2 className="h-7 w-7" />}
               </div>
               <div>
                 <p className="text-small opacity-85 font-semibold">{title}</p>
@@ -129,7 +134,7 @@ export default function NumbersCheckout(): JSX.Element {
               </div>
             </div>
             <div className="relative mt-5 space-y-2.5 rounded-xl bg-white/10 ring-1 ring-white/15 p-4 text-small">
-              {(
+              {order.kind !== 'internal' && (
                 <div className="flex justify-between">
                   <span className="opacity-80">الرقم</span>
                   <bdi dir="ltr" className="font-semibold">{order.e164}</bdi>
@@ -144,10 +149,10 @@ export default function NumbersCheckout(): JSX.Element {
               {order.kind !== 'topup' && (
                 <div className="flex justify-between">
                   <span className="opacity-80">التجديد</span>
-                  <span className="font-semibold">{order.balanceUsd ? 'الاشتراك وحده، شهريًا من بطاقتك' : 'شهريًا من بطاقتك'}</span>
+                  <span className="font-semibold">{order.kind !== 'internal' && order.balanceUsd ? 'الاشتراك وحده، شهريًا من بطاقتك' : 'شهريًا من بطاقتك'}</span>
                 </div>
               )}
-              {order.kind !== 'topup' && !!order.balanceUsd && (
+              {(order.kind === 'buy' || order.kind === 'pay') && !!order.balanceUsd && (
                 <>
                   <div className="flex justify-between">
                     <span className="opacity-80">الاشتراك الأول</span>
