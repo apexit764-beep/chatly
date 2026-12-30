@@ -369,7 +369,7 @@ function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string;
                 <div className="flex items-center gap-3 px-3 py-2.5">
                   <Link2 className="h-4 w-4 text-muted-light flex-shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <a href={l.url} target="_blank" rel="noreferrer" dir="ltr" className="block truncate text-small font-semibold hover:text-primary text-start">{l.url}</a>
+                    <a href={l.url} target="_blank" rel="noreferrer" dir="ltr" className="block truncate text-small font-semibold hover:text-primary text-right">{l.url}</a>
                     <span className={cn('text-[11px] flex items-center gap-1.5 flex-wrap', l.status === 'failed' ? 'text-danger' : 'text-muted-light dark:text-muted-dark')}>
                       {l.status === 'reading' ? 'جارٍ القراءة...' : l.status === 'failed' ? 'تعذّرت قراءة الصفحة. تأكد أن الرابط عام ويفتح بدون تسجيل دخول.' : <>تمت القراءة {l.readAt ? fmt(l.readAt) : ''}{mine.length > 0 && <><span aria-hidden>·</span><span className="text-success font-semibold">اعتمدت {infoCount(mine.length)}</span></>}</>}
                     </span>
