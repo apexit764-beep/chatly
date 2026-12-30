@@ -67,7 +67,10 @@ function readPage(url: string): { q: string; a: string }[] {
   ];
 }
 
-type Draft = { id: string; src: Src; q: string; a: string; count?: number; pick: boolean };
+type Draft = { id: string; src: Src; q: string; a: string; count?: number; pick: boolean; link?: string };
+
+/** «معلومة واحدة / معلومتان / 3 معلومات / 11 معلومة». */
+const infoCount = (n: number): string => (n === 1 ? 'معلومة واحدة' : n === 2 ? 'معلومتان' : n <= 10 ? `${n} معلومات` : `${n} معلومة`);
 
 /** How an accepted question/answer is written into the company-knowledge text. */
 export const toText = (items: { q: string; a: string }[]): string => items.map((i) => `سؤال: ${i.q}\nالجواب: ${i.a.trim()}`).join('\n\n');
@@ -176,7 +179,7 @@ function Flow({ onClose, scope, account, current, onAppend }: Props): JSX.Elemen
           )
           : <HistoryStep phase={hist} account={account} months={months} setMonths={(m) => { setMonths(m); if (hist === 'done') setHist('setup'); }} volumeOf={(m) => conversationsIn(accId, m) - (accId && !imported ? DEMO_IMPORTED[accId] ?? 0 : 0)} imported={imported} drafts={drafts.filter((d) => d.src === 'history')} patch={patch} onRerun={analyse} />)}
         {cur === 'interview' && <InterviewStep scope={scope} onChange={(items) => put('interview', items)} />}
-        {cur === 'link' && <LinksStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'link')} onFound={(f) => setDrafts((ds) => [...ds, ...f.filter((i) => !known(i.q)).map((i) => ({ ...i, id: did(), src: 'link' as const, pick: true }))])} onRemove={(id) => setDrafts((ds) => ds.filter((d) => d.id !== id))} />}
+        {cur === 'link' && <LinksStep scope={scope} known={known} drafts={drafts.filter((d) => d.src === 'link')} onFound={(f, link) => setDrafts((ds) => [...ds, ...f.filter((i) => !known(i.q)).map((i) => ({ ...i, id: did(), src: 'link' as const, pick: true, link }))])} onRemove={(id) => setDrafts((ds) => ds.filter((d) => d.id !== id))} />}
         {cur === 'review' && (drafts.length === 0
           ? <p className="text-small text-muted-light dark:text-muted-dark text-center py-12">لم تولّد أي معرفة بعد. ارجع إلى أحد المصادر، أو أغلق النافذة.</p>
           : (
@@ -314,7 +317,7 @@ function InterviewStep({ scope, onChange }: { scope: string; onChange: (items: {
   );
 }
 
-function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string; known: (q: string) => boolean; drafts: Draft[]; onFound: (f: { q: string; a: string }[]) => void; onRemove: (id: string) => void }): JSX.Element {
+function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string; known: (q: string) => boolean; drafts: Draft[]; onFound: (f: { q: string; a: string }[], link: string) => void; onRemove: (id: string) => void }): JSX.Element {
   const links = useAiKnowledgeStore((s) => s.links.filter((l) => l.scope === scope));
   const [url, setUrl] = useState('');
   const [err, setErr] = useState('');
@@ -324,7 +327,7 @@ function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string;
   const [review, setReview] = useState<{ url: string; drafts: Draft[] } | null>(null);
   const approve = (): void => {
     if (!review) return;
-    onFound(review.drafts.filter((d) => d.pick && d.a.trim()).map(({ q, a }) => ({ q, a })));
+    onFound(review.drafts.filter((d) => d.pick && d.a.trim()).map(({ q, a }) => ({ q, a })), review.url);
     setReview(null);
   };
   const reviewPatch = (id: string, p: Partial<Draft>): void => setReview((r) => (r ? { ...r, drafts: r.drafts.map((d) => (d.id === id ? { ...d, ...p } : d)) } : r));
@@ -336,7 +339,7 @@ function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string;
     window.setTimeout(() => {
       if (/fail|localhost/.test(u)) { st.setLink(linkId, { status: 'failed' }); return; }
       st.setLink(linkId, { status: 'done', readAt: new Date().toISOString() });
-      const found = readPage(u).filter((f) => !known(f.q));
+      const found = readPage(u).filter((f) => !known(f.q) && !drafts.some((d) => d.q === f.q));
       setReview({ url: u, drafts: found.map((f) => ({ ...f, id: did(), src: 'link' as const, pick: true })) });
     }, 1500);
   };
@@ -358,35 +361,48 @@ function LinksStep({ scope, known, drafts, onFound, onRemove }: { scope: string;
         {err && <p className="text-[12px] text-danger mt-1.5">{err}</p>}
       </div>
       {links.length > 0 && (
-        <ul className="divide-y divide-border-light dark:divide-border-dark rounded-xl border border-border-light dark:border-border-dark">
-          {links.map((l) => (
-            <li key={l.id} className="flex items-center gap-3 px-3 py-2.5">
-              <Link2 className="h-4 w-4 text-muted-light flex-shrink-0" />
-              <span className="min-w-0 flex-1">
-                <a href={l.url} target="_blank" rel="noreferrer" dir="ltr" className="block truncate text-small font-semibold hover:text-primary text-start">{l.url}</a>
-                <span className={cn('text-[11px]', l.status === 'failed' ? 'text-danger' : 'text-muted-light dark:text-muted-dark')}>
-                  {l.status === 'reading' ? 'جارٍ القراءة...' : l.status === 'failed' ? 'تعذّرت قراءة الصفحة. تأكد أن الرابط عام ويفتح بدون تسجيل دخول.' : `تمت القراءة ${l.readAt ? fmt(l.readAt) : ''}`}
-                </span>
-              </span>
-              {l.status === 'reading' ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : (
-                <button type="button" onClick={() => read(l.url, l.id)} title="قراءة من جديد" aria-label="قراءة من جديد" className="h-8 w-8 rounded-full text-muted-light hover:text-primary hover:bg-primary/5 inline-flex items-center justify-center"><RefreshCw className="h-4 w-4" /></button>
-              )}
-              <button
-                type="button"
-                title="حذف الرابط"
-                aria-label="حذف الرابط"
-                onClick={async () => { if (await confirm({ title: 'حذف الرابط؟', message: 'يُحذف من القائمة فقط، وتبقى المعلومات التي أضفتها منه في معرفة الشركة.', confirmText: 'حذف', variant: 'danger' })) st.removeLink(l.id); }}
-                className="h-8 w-8 rounded-full text-muted-light hover:text-danger hover:bg-danger/5 inline-flex items-center justify-center"
-              ><X className="h-4 w-4" /></button>
-            </li>
-          ))}
+        <ul className="space-y-2">
+          {links.map((l) => {
+            const mine = drafts.filter((d) => d.link === l.url);
+            return (
+              <li key={l.id} className="rounded-xl border border-border-light dark:border-border-dark overflow-hidden">
+                <div className="flex items-center gap-3 px-3 py-2.5">
+                  <Link2 className="h-4 w-4 text-muted-light flex-shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <a href={l.url} target="_blank" rel="noreferrer" dir="ltr" className="block truncate text-small font-semibold hover:text-primary text-start">{l.url}</a>
+                    <span className={cn('text-[11px] flex items-center gap-1.5 flex-wrap', l.status === 'failed' ? 'text-danger' : 'text-muted-light dark:text-muted-dark')}>
+                      {l.status === 'reading' ? 'جارٍ القراءة...' : l.status === 'failed' ? 'تعذّرت قراءة الصفحة. تأكد أن الرابط عام ويفتح بدون تسجيل دخول.' : <>تمت القراءة {l.readAt ? fmt(l.readAt) : ''}{mine.length > 0 && <><span aria-hidden>·</span><span className="text-success font-semibold">اعتمدت {infoCount(mine.length)}</span></>}</>}
+                    </span>
+                  </span>
+                  {l.status === 'reading' ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : (
+                    <button type="button" onClick={() => read(l.url, l.id)} title="قراءة من جديد" aria-label="قراءة من جديد" className="h-8 w-8 rounded-full text-muted-light hover:text-primary hover:bg-primary/5 inline-flex items-center justify-center"><RefreshCw className="h-4 w-4" /></button>
+                  )}
+                  <button
+                    type="button"
+                    title="حذف الرابط"
+                    aria-label="حذف الرابط"
+                    onClick={async () => { if (await confirm({ title: 'حذف الرابط؟', message: 'يُحذف الرابط وما اعتمدته منه في هذه الخطوة. ما أضفته سابقًا إلى معرفة الشركة يبقى كما هو.', confirmText: 'حذف', variant: 'danger' })) { mine.forEach((d) => onRemove(d.id)); st.removeLink(l.id); } }}
+                    className="h-8 w-8 rounded-full text-muted-light hover:text-danger hover:bg-danger/5 inline-flex items-center justify-center"
+                  ><X className="h-4 w-4" /></button>
+                </div>
+                {mine.length > 0 && (
+                  <ul className="border-t border-border-light dark:border-border-dark bg-bg-light/60 dark:bg-bg-dark/40 divide-y divide-border-light dark:divide-border-dark">
+                    {mine.map((d) => (
+                      <li key={d.id} className="flex items-start gap-2 ps-10 pe-3 py-2">
+                        <Check className="h-3.5 w-3.5 text-success flex-shrink-0 mt-1" />
+                        <span className="min-w-0 flex-1">
+                          <b className="text-[13px] block">{d.q}</b>
+                          <span className="text-[12px] text-muted-light dark:text-muted-dark whitespace-pre-line">{d.a}</span>
+                        </span>
+                        <button type="button" onClick={() => onRemove(d.id)} title="إزالة" aria-label={`إزالة: ${d.q}`} className="h-7 w-7 rounded-full text-muted-light hover:text-danger hover:bg-danger/5 inline-flex items-center justify-center flex-shrink-0"><X className="h-3.5 w-3.5" /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
-      )}
-      {drafts.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-small font-semibold flex items-center gap-1.5"><Check className="h-4 w-4 text-success" /> اعتمدت {drafts.length} معلومة من الروابط</p>
-          <ApprovedList drafts={drafts} onRemove={onRemove} />
-        </div>
       )}
       {review && (
         <Modal
