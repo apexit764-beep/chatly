@@ -39,6 +39,11 @@ export type PermissionKey =
   | 'templates.create'
   | 'templates.edit'
   | 'templates.delete'
+  // Chat templates («قوالب المحادثة», Q Store)
+  | 'chat_templates.view'
+  | 'chat_templates.manage'
+  | 'chat_templates.activate'
+  | 'chat_templates.delete'
   // Campaigns
   | 'campaigns.view'
   | 'campaigns.create'

@@ -7,6 +7,7 @@ import { ImagePicker } from '@components/chatTemplates/ImagePicker';
 import { useChatTemplateStore } from '@/store/useChatTemplateStore';
 import { useUIStore } from '@/store/useUIStore';
 import { useDataStore } from '@/store/useDataStore';
+import { usePermission } from '@/hooks/usePermission';
 import { cn } from '@/utils/cn';
 import {
   ANSWER_KINDS,
@@ -57,13 +58,14 @@ export default function ChatTemplateEditor(): JSX.Element {
   const { id = 'new' } = useParams();
   const location = useLocation();
   const stored = useChatTemplateStore((s) => s.templates.find((t) => t.id === id));
+  const canManage = usePermission().has('chat_templates.manage');
   const initial = useMemo<ChatTemplate | null>(() => {
     if (id === 'new') return (location.state as { draft?: ChatTemplate } | null)?.draft ?? blankTemplate();
     return stored ? (JSON.parse(JSON.stringify(stored)) as ChatTemplate) : null;
     // The draft is read once, when the page opens for this id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  if (!initial) return <Navigate to="/chat-templates" replace />;
+  if (!initial || !canManage) return <Navigate to="/chat-templates" replace />;
   return <Editor key={id} initial={initial} isNew={id === 'new'} />;
 }
 

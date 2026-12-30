@@ -20,7 +20,7 @@ import { useDataStore } from '@/store/useDataStore';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/utils/cn';
 import type { PermissionKey, Role } from '@/types';
-import { PERMISSION_GROUPS, ALL_PERMISSIONS } from '@/store/rolesData';
+import { PERMISSION_GROUPS, ALL_PERMISSIONS, PERMISSION_APPS, type PermissionApp } from '@/store/rolesData';
 
 const palette = ['#F59E0B', '#2563EB', '#8B5CF6', '#10B981', '#EC4899', '#06B6D4', '#EF4444', '#64748B'];
 
@@ -43,6 +43,7 @@ export default function Roles(): JSX.Element {
     permissions: [] as PermissionKey[],
   });
   const [permSearch, setPermSearch] = useState('');
+  const [permApp, setPermApp] = useState<PermissionApp>('chat');
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   const toggleCollapse = (groupKey: string): void => {
@@ -61,6 +62,7 @@ export default function Roles(): JSX.Element {
     setEditing(null);
     setForm({ name: '', description: '', color: palette[1], permissions: [] });
     setDrawerView('info');
+    setPermApp('chat');
     setDrawerOpen(true);
   };
 
@@ -73,6 +75,7 @@ export default function Roles(): JSX.Element {
       permissions: [...r.permissions],
     });
     setDrawerView('info');
+    setPermApp('chat');
     setDrawerOpen(true);
   };
 
@@ -85,6 +88,7 @@ export default function Roles(): JSX.Element {
       permissions: [...r.permissions],
     });
     setDrawerView('permissions');
+    setPermApp('chat');
     setDrawerOpen(true);
   };
 
@@ -151,12 +155,21 @@ export default function Roles(): JSX.Element {
     }));
   };
 
-  const filteredGroups = PERMISSION_GROUPS.map((g) => ({
-    ...g,
-    permissions: g.permissions.filter(
-      (p) => !permSearch || p.label.includes(permSearch) || p.description.includes(permSearch)
-    ),
-  })).filter((g) => g.permissions.length > 0);
+  const matchesSearch = (p: { label: string; description: string }): boolean =>
+    !permSearch || p.label.includes(permSearch) || p.description.includes(permSearch);
+  const appOf = (g: (typeof PERMISSION_GROUPS)[number]): PermissionApp => g.app ?? 'chat';
+  const filteredGroups = PERMISSION_GROUPS.filter((g) => appOf(g) === permApp)
+    .map((g) => ({ ...g, permissions: g.permissions.filter(matchesSearch) }))
+    .filter((g) => g.permissions.length > 0);
+  /** Per tab: selected / total, or the number of matches while searching. */
+  const appStats = (app: PermissionApp): { selected: number; total: number; matches: number } => {
+    const perms = PERMISSION_GROUPS.filter((g) => appOf(g) === app).flatMap((g) => g.permissions);
+    return {
+      selected: perms.filter((p) => form.permissions.includes(p.key)).length,
+      total: perms.length,
+      matches: perms.filter(matchesSearch).length,
+    };
+  };
 
   return (
     <div className="p-4 lg:p-6 space-y-5 page-fade">
@@ -353,6 +366,38 @@ export default function Roles(): JSX.Element {
             )}
           </div>
 
+          {/* One tab per product */}
+          <div role="tablist" aria-label="أقسام الصلاحيات" className="grid grid-cols-3 gap-1 rounded-full bg-bg-light dark:bg-bg-dark p-1">
+            {PERMISSION_APPS.map(({ key, label }) => {
+              const st = appStats(key);
+              const active = permApp === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPermApp(key)}
+                  className={cn(
+                    'h-8 rounded-full text-small font-semibold flex items-center justify-center gap-1.5 transition-colors',
+                    active ? 'bg-white dark:bg-surface-dark shadow-sm text-primary' : 'text-muted-light dark:text-muted-dark hover:text-current'
+                  )}
+                >
+                  <span dir="ltr">{label}</span>
+                  <span
+                    className={cn(
+                      'text-[10px] tabular-nums px-1.5 py-0.5 rounded-full',
+                      active ? 'bg-primary/10 text-primary' : 'bg-white/70 dark:bg-surface-dark/70'
+                    )}
+                    dir="ltr"
+                  >
+                    {permSearch ? st.matches : `${st.selected}/${st.total}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Permission search */}
           <div className="relative">
             <Search className="h-4 w-4 absolute end-3 top-1/2 -translate-y-1/2 text-muted-light dark:text-muted-dark" />
@@ -367,6 +412,11 @@ export default function Roles(): JSX.Element {
 
           {/* Permission groups */}
           <div className="space-y-2">
+            {filteredGroups.length === 0 && (
+              <p className="py-6 text-center text-small text-muted-light dark:text-muted-dark">
+                {permSearch ? 'لا توجد صلاحيات مطابقة في هذا القسم.' : 'لا توجد صلاحيات في هذا القسم بعد.'}
+              </p>
+            )}
             {filteredGroups.map((group) => {
               const groupKeys = group.permissions.map((p) => p.key);
               const selectedInGroup = groupKeys.filter((k) => form.permissions.includes(k)).length;

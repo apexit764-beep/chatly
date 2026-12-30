@@ -6,10 +6,21 @@ export interface PermissionDef {
   description: string;
 }
 
+/** The product a permission group belongs to: one tab each in the role editor. */
+export type PermissionApp = 'chat' | 'store' | 'calling';
+
+export const PERMISSION_APPS: { key: PermissionApp; label: string }[] = [
+  { key: 'chat', label: 'Q Chat' },
+  { key: 'store', label: 'Q Store' },
+  { key: 'calling', label: 'Q Calling' },
+];
+
 export interface PermissionGroup {
   key: string;
   label: string;
   icon: string;
+  /** Defaults to `chat`. */
+  app?: PermissionApp;
   permissions: PermissionDef[];
 }
 
@@ -163,9 +174,22 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    key: 'chat_templates',
+    label: 'قوالب المحادثة',
+    icon: 'Workflow',
+    app: 'store',
+    permissions: [
+      { key: 'chat_templates.view', label: 'عرض قوالب المحادثة', description: 'قائمة القوالب، والقوالب الجاهزة من Qhub، ومعاينتها' },
+      { key: 'chat_templates.manage', label: 'إنشاء القوالب وتعديلها', description: 'إنشاء قالب أو نسخه أو إنشاؤه بالذكاء الاصطناعي، وتعديل خطواته' },
+      { key: 'chat_templates.activate', label: 'تشغيل القوالب وإيقافها', description: 'تشغيل القالب على أرقام واتساب أو إيقافه' },
+      { key: 'chat_templates.delete', label: 'حذف القوالب', description: 'حذف القالب نهائيًا' },
+    ],
+  },
+  {
     key: 'numbers',
     label: 'الأرقام والاتصالات',
     icon: 'PhoneCall',
+    app: 'calling',
     permissions: [
       { key: 'numbers.view', label: 'عرض الأرقام', description: 'الأرقام وحالتها وسجل المكالمات والرسائل والرصيد' },
       { key: 'numbers.manage', label: 'إدارة الأرقام', description: 'شراء وحذف الأرقام، المستندات، الإعدادات، وشحن الرصيد — مالي' },
@@ -217,6 +241,7 @@ export const defaultRoles: Role[] = [
       'contacts.edit',
       'channels.view',
       'templates.view',
+      'chat_templates.view',
       'team.view',
       'departments.view',
       'overview.view',
@@ -241,6 +266,7 @@ export const defaultRoles: Role[] = [
       'contacts.edit',
       'channels.view',
       'templates.view',
+      'chat_templates.view',
       'team.view',
       'departments.view',
       'overview.view',
@@ -267,6 +293,7 @@ export const defaultRoles: Role[] = [
       'contacts.edit',
       'channels.view',
       'templates.view',
+      'chat_templates.view',
       'team.view',
       'departments.view',
       'overview.view',

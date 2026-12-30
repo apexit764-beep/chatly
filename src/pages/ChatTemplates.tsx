@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, ChevronLeft, CircleDashed, Copy, Edit2, Eye, Layers, MessageSquareMore, PlayCircle, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react';
 import { Button, Card, EmptyState, Modal, StatCard, useConfirm } from '@components/ui';
 import { ChatTemplatePreview } from '@components/chatTemplates/ChatTemplatePreview';
 import { useChatTemplateStore } from '@/store/useChatTemplateStore';
 import { useDataStore } from '@/store/useDataStore';
 import { useUIStore } from '@/store/useUIStore';
+import { usePermission } from '@/hooks/usePermission';
 import { formatDate } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { agentsFor, cloneTemplate, draftFromDescription, findConflict, isStoreTemplate, missingFallbackAgent, storeThumb, type ChatTemplate } from '@/utils/chatTemplates';
@@ -21,7 +22,7 @@ function StatusPill({ t }: { t: ChatTemplate }): JSX.Element {
   return <span className={cn('inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold', tone)}>{label}</span>;
 }
 
-function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }): JSX.Element {
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: () => void; label: string; disabled?: boolean }): JSX.Element {
   return (
     <button
       type="button"
@@ -29,8 +30,9 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; la
       aria-checked={on}
       aria-label={label}
       title={label}
+      disabled={disabled}
       onClick={onChange}
-      className={cn('relative h-5 w-9 flex-shrink-0 rounded-full transition-colors', on ? 'bg-primary' : 'bg-border-light dark:bg-border-dark')}
+      className={cn('relative h-5 w-9 flex-shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50', on ? 'bg-primary' : 'bg-border-light dark:bg-border-dark')}
     >
       <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all', on ? 'start-0.5' : 'end-0.5')} />
     </button>
@@ -109,6 +111,10 @@ export default function ChatTemplates(): JSX.Element {
   const setActive = useChatTemplateStore((s) => s.setActive);
   const showToast = useUIStore((s) => s.showToast);
   const { confirm } = useConfirm();
+  const { has } = usePermission();
+  const canManage = has('chat_templates.manage');
+  const canActivate = has('chat_templates.activate');
+  const canDelete = has('chat_templates.delete');
 
   const [viewing, setViewing] = useState<ChatTemplate | null>(null);
   const [trying, setTrying] = useState<ChatTemplate | null>(null);
@@ -174,6 +180,7 @@ export default function ChatTemplates(): JSX.Element {
     }, 900);
   };
 
+  if (!has('chat_templates.view')) return <Navigate to="/overview" replace />;
   return (
     <div className="page-fade space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -182,9 +189,11 @@ export default function ChatTemplates(): JSX.Element {
           <p className="mt-0.5 text-small text-muted-light dark:text-muted-dark">قوالب بخطوات وأسئلة تُرسل للعملاء داخل محادثات واتساب</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => navigate('/chat-templates/new')} className="flex h-10 items-center gap-2 rounded-full bg-gradient-to-l from-primary to-primary-dark px-5 text-small font-bold text-white shadow-sm transition-shadow hover:shadow-md" style={{ color: '#fff' }}>
-            <Plus className="h-4 w-4" /> قالب جديد
-          </button>
+          {canManage && (
+            <button onClick={() => navigate('/chat-templates/new')} className="flex h-10 items-center gap-2 rounded-full bg-gradient-to-l from-primary to-primary-dark px-5 text-small font-bold text-white shadow-sm transition-shadow hover:shadow-md" style={{ color: '#fff' }}>
+              <Plus className="h-4 w-4" /> قالب جديد
+            </button>
+          )}
         </div>
       </div>
 
@@ -195,6 +204,7 @@ export default function ChatTemplates(): JSX.Element {
       </div>
 
       {/* AI card — the violet accent «نظرة عامة» uses for everything the assistant does */}
+      {canManage && (
       <Card className="border-l-4 border-l-violet-500 bg-gradient-to-br from-violet-500/[0.04] to-fuchsia-500/[0.04] p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -214,6 +224,7 @@ export default function ChatTemplates(): JSX.Element {
           </button>
         </div>
       </Card>
+      )}
 
 
       <Card className="overflow-hidden">
@@ -245,7 +256,7 @@ export default function ChatTemplates(): JSX.Element {
                 </div>
                 <div className="mt-auto flex gap-2">
                   <Button variant="secondary" size="sm" onClick={() => setTrying(st.template)}><Eye className="h-3.5 w-3.5" /> جرّب الآن</Button>
-                  <Button size="sm" onClick={() => startFromStore(st.template)}>استخدم القالب</Button>
+                  {canManage && <Button size="sm" onClick={() => startFromStore(st.template)}>استخدم القالب</Button>}
                 </div>
               </div>
             </div>
@@ -322,7 +333,7 @@ export default function ChatTemplates(): JSX.Element {
                     <td className="whitespace-nowrap px-4 py-3 text-small">{formatDate(t.updatedAt)}</td>
                     <td className="whitespace-nowrap px-4 py-3">
                       {t.status === 'published' ? (
-                        <Switch on={t.active} onChange={() => toggle(t)} label={t.active ? 'إيقاف القالب' : 'تشغيل القالب'} />
+                        <Switch on={t.active} onChange={() => toggle(t)} disabled={!canActivate} label={canActivate ? (t.active ? 'إيقاف القالب' : 'تشغيل القالب') : 'لا تملك صلاحية تشغيل القوالب'} />
                       ) : (
                         <span className="text-small text-muted-light dark:text-muted-dark" title="انشر القالب أولًا ليمكن تشغيله">—</span>
                       )}
@@ -336,13 +347,17 @@ export default function ChatTemplates(): JSX.Element {
                       >
                         <Eye className="h-3.5 w-3.5" /> عرض
                       </button>
-                      <ActionsMenu
-                        actions={[
-                          { label: 'تعديل', icon: <Edit2 className="h-4 w-4" />, onClick: () => navigate(`/chat-templates/${t.id}`) },
-                          { label: 'نسخ', icon: <Copy className="h-4 w-4" />, onClick: () => duplicate(t) },
-                          { label: 'حذف', icon: <Trash2 className="h-4 w-4" />, danger: true, onClick: () => void askDelete(t) },
-                        ]}
-                      />
+                      {(canManage || canDelete) && (
+                        <ActionsMenu
+                          actions={[
+                            ...(canManage ? [
+                              { label: 'تعديل', icon: <Edit2 className="h-4 w-4" />, onClick: () => navigate(`/chat-templates/${t.id}`) },
+                              { label: 'نسخ', icon: <Copy className="h-4 w-4" />, onClick: () => duplicate(t) },
+                            ] : []),
+                            ...(canDelete ? [{ label: 'حذف', icon: <Trash2 className="h-4 w-4" />, danger: true, onClick: () => void askDelete(t) }] : []),
+                          ]}
+                        />
+                      )}
                       </div>
                     </td>
                   </tr>
