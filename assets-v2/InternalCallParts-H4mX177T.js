@@ -1,0 +1,6 @@
+import{bm as u,ck as h,bJ as x,cp as i,cF as b,cq as y,bC as l,ay as m,bk as w}from"./index.js";/**
+ * @license lucide-react v0.378.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const g=u("LayoutGrid",[["rect",{width:"7",height:"7",x:"3",y:"3",rx:"1",key:"1g98yp"}],["rect",{width:"7",height:"7",x:"14",y:"3",rx:"1",key:"6d4xhi"}],["rect",{width:"7",height:"7",x:"14",y:"14",rx:"1",key:"nxv5o0"}],["rect",{width:"7",height:"7",x:"3",y:"14",rx:"1",key:"1bb6yr"}]]);function p({agent:e,size:n="sm"}){h(t=>{var o;return(o=t.user)==null?void 0:o.agentId});const c=x(),s=i(t=>!!t.call),d=b(t=>t.showToast);if(!y()||e.isAi||e.id===c||e.invitationStatus!=="active")return null;const a=e.status==="offline",r=a?`${e.name} غير متصل الآن`:s?"لديك مكالمة جارية":`اتصال داخلي بـ ${e.name}`;return l.jsx("button",{type:"button",disabled:a||s,onClick:()=>{const t=i.getState().start(e.id);t&&d(t,"error")},title:r,"aria-label":r,className:w("rounded-lg flex items-center justify-center text-muted-light dark:text-muted-dark hover:bg-success/10 hover:text-success disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-light",n==="sm"?"h-7 w-7":"h-8 w-8"),children:l.jsx(m,{className:"h-3.5 w-3.5"})})}export{p as C,g as L};
