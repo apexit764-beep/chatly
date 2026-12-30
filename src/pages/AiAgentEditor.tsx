@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
-import { Button, Card, Input, Select, Textarea, useConfirm } from '@components/ui';
+import { Button, Card, Input, Select, Textarea } from '@components/ui';
 import { AiAvatar } from '@components/team/AiAgentsTab';
 import { draftAgent, useAiAgentsStore } from '@/store/useAiAgentsStore';
 import { useAISourceStore } from '@/store/useAISourceStore';
@@ -13,7 +13,6 @@ import { usePlanLimits } from '@/hooks/usePlanLimits';
 import { cn } from '@/utils/cn';
 import {
   AI_ACTIONS,
-  AI_AGENT_TEMPLATES,
   AI_COLORS,
   DIALECT_LABEL,
   TONE_LABEL,
@@ -28,20 +27,18 @@ const MAX_INSTRUCTIONS = 4000;
 
 export default function AiAgentEditor(): JSX.Element {
   const { id = 'new' } = useParams();
-  const [params] = useSearchParams();
   const stored = useAiAgentsStore((s) => s.agents.find((a) => a.id === id));
   const used = useAiAgentsStore((s) => s.agents.map((a) => a.color));
   const initial = useMemo<AiAgentConfig | null>(() => {
     if (id === 'new') {
-      const tpl = AI_AGENT_TEMPLATES.find((t) => t.key === params.get('template'));
-      return draftAgent(tpl, AI_COLORS.find((c) => !used.includes(c)) ?? AI_COLORS[0]);
+      return draftAgent(undefined, AI_COLORS.find((c) => !used.includes(c)) ?? AI_COLORS[0]);
     }
     return stored ? (JSON.parse(JSON.stringify(stored)) as AiAgentConfig) : null;
     // Read once when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   if (!initial) return <Navigate to="/team?tab=ai" replace />;
-  return <Editor key={id} initial={initial} isNew={id === 'new'} initialTemplate={params.get('template') ?? ''} />;
+  return <Editor key={id} initial={initial} isNew={id === 'new'} />;
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }): JSX.Element {
@@ -56,17 +53,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 
 const box = 'h-4 w-4 flex-none accent-[var(--color-primary,#2563eb)]';
 
-/** What a template fills in; the rest of the form stays as the user set it. */
-type TemplateFields = Pick<AiAgentConfig, 'title' | 'departments' | 'instructions'>;
-function templateFields(key: string): TemplateFields {
-  const d = draftAgent(AI_AGENT_TEMPLATES.find((t) => t.key === key));
-  return { title: d.title, departments: d.departments, instructions: d.instructions };
-}
-const sameFields = (a: TemplateFields, b: TemplateFields): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; isNew: boolean; initialTemplate: string }): JSX.Element {
-  const { confirm } = useConfirm();
-  const [tplKey, setTplKey] = useState(AI_AGENT_TEMPLATES.some((t) => t.key === initialTemplate) ? initialTemplate : '');
+function Editor({ initial, isNew }: { initial: AiAgentConfig; isNew: boolean }): JSX.Element {
   const navigate = useNavigate();
   const upsert = useAiAgentsStore((s) => s.upsert);
   const roles = useDataStore((s) => s.roles);
@@ -105,21 +92,6 @@ function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; i
     navigate('/team?tab=ai');
   };
 
-  const current: TemplateFields = { title: f.title, departments: f.departments, instructions: f.instructions };
-  const applyTemplate = async (key: string): Promise<void> => {
-    if (key === tplKey) return;
-    if (!sameFields(current, templateFields(tplKey))) {
-      const ok = await confirm({
-        title: 'تغيير القالب؟',
-        message: 'سيتم استبدال المسمى والقسم والتعليمات التي عدّلتها بقيم القالب الجديد.',
-        confirmText: 'نعم، استبدل',
-      });
-      if (!ok) return;
-    }
-    setTplKey(key);
-    set(templateFields(key));
-  };
-
   return (
     <div className="page-fade p-4 lg:p-6">
       <button type="button" onClick={() => navigate('/team?tab=ai')} className="mb-2 inline-flex items-center gap-1 text-small text-muted-light hover:text-current dark:text-muted-dark">
@@ -144,15 +116,6 @@ function Editor({ initial, isNew, initialTemplate }: { initial: AiAgentConfig; i
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <div className="space-y-5">
           <Section title="الهوية">
-            {isNew && (
-              <div>
-                <Select label="ابدأ من قالب" value={tplKey} onChange={(e) => void applyTemplate(e.target.value)}>
-                  <option value="">موظف ذكي فارغ</option>
-                  {AI_AGENT_TEMPLATES.map((t) => <option key={t.key} value={t.key}>{t.label} — قسم {t.deptName}</option>)}
-                </Select>
-                <p className="mt-1 text-[12px] text-muted-light dark:text-muted-dark">يملأ المسمى والقسم والتعليمات، ويمكنك تعديلها بعد ذلك.</p>
-              </div>
-            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label="الاسم *" value={f.name} maxLength={30} placeholder="مثال: سارة" onChange={(e) => set({ name: e.target.value })} />
               <Input label="المسمى الوظيفي" value={f.title} maxLength={40} placeholder="مثال: مسؤول المبيعات" onChange={(e) => set({ title: e.target.value })} />
